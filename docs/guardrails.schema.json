@@ -1,0 +1,663 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "guardrails.schema.json",
+  "title": "Stack guardrail registry (guardrails.yaml)",
+  "description": "Canonical in shared-engineering-policies/schemas/; each stack keeps an identical copy so its template stays self-contained. A stack's drift check validates its guardrails.yaml against this schema.",
+  "type": "object",
+  "required": [
+    "version",
+    "stack",
+    "quality",
+    "assistants",
+    "protected_paths",
+    "policies"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stack": {
+      "type": "object",
+      "required": [
+        "language",
+        "build"
+      ],
+      "additionalProperties": {
+        "type": "string"
+      },
+      "properties": {
+        "language": {
+          "type": "string"
+        },
+        "java": {
+          "type": "integer"
+        },
+        "framework": {
+          "type": "string"
+        },
+        "build": {
+          "type": "string"
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "required": [
+        "coverage"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "type": "object",
+          "required": [
+            "line",
+            "branch"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "line": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "branch": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "mutation": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "spotbugs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "threshold": {
+              "enum": [
+                "Low",
+                "Medium",
+                "High"
+              ]
+            },
+            "effort": {
+              "enum": [
+                "Min",
+                "Default",
+                "More",
+                "Max"
+              ]
+            }
+          }
+        },
+        "errorprone_default_errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "assistants": {
+      "type": "object",
+      "required": [
+        "agents",
+        "skills"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "agents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "required": [
+        "required_for"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "large_change_lines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "high_risk_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "critical_excludes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "very_low_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tiers": {
+          "type": "object",
+          "required": [
+            "very_low",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "very_low": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approvals": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maintainer": {
+                  "type": "boolean"
+                },
+                "design_proposal": {
+                  "type": "boolean"
+                },
+                "auto_merge": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "low": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approvals": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maintainer": {
+                  "type": "boolean"
+                },
+                "design_proposal": {
+                  "type": "boolean"
+                },
+                "auto_merge": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "medium": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approvals": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maintainer": {
+                  "type": "boolean"
+                },
+                "design_proposal": {
+                  "type": "boolean"
+                },
+                "auto_merge": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "high": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approvals": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maintainer": {
+                  "type": "boolean"
+                },
+                "design_proposal": {
+                  "type": "boolean"
+                },
+                "auto_merge": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "critical": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "approvals": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maintainer": {
+                  "type": "boolean"
+                },
+                "design_proposal": {
+                  "type": "boolean"
+                },
+                "auto_merge": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "design_proposal": {
+          "type": "object",
+          "required": [
+            "directory",
+            "sections"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "directory": {
+              "type": "string"
+            },
+            "sections": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "policy_mode": {
+          "enum": [
+            "advisory",
+            "enforce"
+          ]
+        },
+        "independent": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Independent AI review in CI (review.sh ai-review): each required reviewer runs against a model with no tools, from the base commit's reviewers and policy. It can block a change, never approve one.",
+          "properties": {
+            "mode": {
+              "enum": [
+                "off",
+                "advisory",
+                "enforce"
+              ]
+            },
+            "provider": {
+              "enum": [
+                "anthropic",
+                "openai",
+                "gemini",
+                "command"
+              ],
+              "description": "anthropic (Messages API), openai (Chat Completions, or any compatible server through base_url), gemini (Gemini API), command (a program that reads the request as JSON on stdin and prints the answer)"
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:@/-]{1,128}$"
+            },
+            "base_url": {
+              "type": "string",
+              "description": "https (or localhost); default: the provider's public API"
+            },
+            "api_key_env": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*_KEY$",
+              "description": "Environment variable (a CI secret) that holds the key"
+            },
+            "effort": {
+              "type": "string",
+              "description": "Reasoning effort for providers that take one (anthropic output_config.effort, openai reasoning_effort)"
+            },
+            "max_output_tokens": {
+              "type": "integer",
+              "minimum": 1024
+            },
+            "timeout_minutes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            },
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "For provider command: the program and its arguments"
+            },
+            "max_input_chars": {
+              "type": "integer",
+              "minimum": 10000
+            },
+            "reviewers": {
+              "type": "object",
+              "description": "Overrides per reviewer name",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "provider": {
+                    "enum": [
+                      "anthropic",
+                      "openai",
+                      "gemini",
+                      "command"
+                    ],
+                    "description": "anthropic (Messages API), openai (Chat Completions, or any compatible server through base_url), gemini (Gemini API), command (a program that reads the request as JSON on stdin and prints the answer)"
+                  },
+                  "model": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._:@/-]{1,128}$"
+                  },
+                  "base_url": {
+                    "type": "string",
+                    "description": "https (or localhost); default: the provider's public API"
+                  },
+                  "api_key_env": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_]*_KEY$",
+                    "description": "Environment variable (a CI secret) that holds the key"
+                  },
+                  "effort": {
+                    "type": "string",
+                    "description": "Reasoning effort for providers that take one (anthropic output_config.effort, openai reasoning_effort)"
+                  },
+                  "max_output_tokens": {
+                    "type": "integer",
+                    "minimum": 1024
+                  },
+                  "timeout_minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30
+                  },
+                  "command": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "For provider command: the program and its arguments"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "area",
+              "level"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "area": {
+                "type": "string"
+              },
+              "level": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "critical"
+                ]
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "repository_paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "content": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required_for": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "capacity": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Agent capacity controller (docs/capacity-controller.md): how much new agent work may start, from review demand, CI queue time and change failure rate, with hysteresis.",
+      "properties": {
+        "reviewers": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "c: people who review pull requests"
+        },
+        "review_minutes_per_day": {
+          "type": "number",
+          "minimum": 1,
+          "description": "Review time each reviewer has per day (with reviewers: c x mu, in minutes)"
+        },
+        "review_minutes": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Human review minutes a pull request of each tier costs",
+          "properties": {
+            "very_low": {
+              "type": "number",
+              "minimum": 0
+            },
+            "low": {
+              "type": "number",
+              "minimum": 0
+            },
+            "medium": {
+              "type": "number",
+              "minimum": 0
+            },
+            "high": {
+              "type": "number",
+              "minimum": 0
+            },
+            "critical": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "window_days": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Calendar days over which arrivals (lambda) are counted, per working day"
+        },
+        "ci_queue_target_minutes": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "change_failure_target": {
+          "type": "number",
+          "minimum": 0.001
+        },
+        "bands": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hold": {
+              "type": "number",
+              "minimum": 0
+            },
+            "finish": {
+              "type": "number",
+              "minimum": 0
+            },
+            "throttle": {
+              "type": "number",
+              "minimum": 0
+            },
+            "pause": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "recovery_below": {
+          "type": "number",
+          "minimum": 0
+        },
+        "recovery_window_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "min_recovery_readings": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Readings below recovery_below needed inside the window before resuming"
+        },
+        "max_reading_gap_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "A longer gap between readings restarts the recovery window"
+        },
+        "min_main_runs": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Completed main-branch runs needed before the change failure rate counts"
+        }
+      }
+    },
+    "protected_paths": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "hook",
+          "codeowners"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "hook": {
+            "type": "boolean"
+          },
+          "codeowners": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "framework_protected_paths": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "hook",
+          "codeowners"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "hook": {
+            "type": "boolean"
+          },
+          "codeowners": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "policies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "taxonomy",
+          "severity",
+          "enforcement"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "taxonomy": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "enforcement": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "static": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "tool:rule ids: pmd, spotbugs, errorprone, archunit, gitleaks (Java)"
+              },
+              "test": {
+                "type": "string",
+                "description": "a test class in the stack, or reviewer-required"
+              },
+              "reviewer": {
+                "type": "string"
+              },
+              "evidence": {
+                "type": "string"
+              }
+            }
+          },
+          "cases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

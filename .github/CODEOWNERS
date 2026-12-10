@@ -1,0 +1,48 @@
+# Quality-gate configuration: changes need code-owner review.
+# Takes effect only with branch protection "Require review from Code Owners" on main.
+
+# Build and gate definitions
+/pom.xml                      @ai-guardrails-lab/platform
+/.mvn/                        @ai-guardrails-lab/platform
+/mvnw                         @ai-guardrails-lab/platform
+/mvnw.cmd                     @ai-guardrails-lab/platform
+/config/                      @ai-guardrails-lab/platform
+/guardrails.yaml              @ai-guardrails-lab/platform
+/tools/                       @ai-guardrails-lab/platform
+/docs/review-result.schema.json @ai-guardrails-lab/platform
+/docs/guardrails.schema.json  @ai-guardrails-lab/platform
+
+# CI, supply chain and finding exceptions
+/.github/workflows/           @ai-guardrails-lab/platform
+/.github/actions/             @ai-guardrails-lab/platform
+/.github/dependabot.yml       @ai-guardrails-lab/platform
+/.github/CODEOWNERS           @ai-guardrails-lab/platform
+/.github/rulesets/            @ai-guardrails-lab/platform
+/.gitleaksignore              @ai-guardrails-lab/platform
+/.trivyignore                 @ai-guardrails-lab/platform
+/.trivyignore.yaml            @ai-guardrails-lab/platform
+/.mcp.json                    @ai-guardrails-lab/platform
+/docs/agent-security.md       @ai-guardrails-lab/platform
+
+# Engineering contract, policy and agent harness
+/AGENTS.md                    @ai-guardrails-lab/platform
+/CLAUDE.md                    @ai-guardrails-lab/platform
+/docs/policy.md               @ai-guardrails-lab/platform
+/docs/static-analysis-exclusions.md @ai-guardrails-lab/platform
+/.claude/settings.json        @ai-guardrails-lab/platform
+/.claude/hooks/               @ai-guardrails-lab/platform
+
+# Reviewer agents, skills and assistant instructions: weakening one changes what gets reviewed
+/docs/reviewers/              @ai-guardrails-lab/platform
+/.claude/agents/              @ai-guardrails-lab/platform
+/.claude/skills/              @ai-guardrails-lab/platform
+/.codex/                      @ai-guardrails-lab/platform
+/.agents/                     @ai-guardrails-lab/platform
+/.github/agents/              @ai-guardrails-lab/platform
+/.github/skills/              @ai-guardrails-lab/platform
+/.github/copilot-instructions.md @ai-guardrails-lab/platform
+
+# Tests are gates too (ArchitectureTest, guard tests, coverage); a weakened test is a weakened gate
+/src/test/                    @ai-guardrails-lab/platform
+# Recorded reviews: the review gate trusts them, so changing one needs a code owner.
+/.reviews/                    @ai-guardrails-lab/platform

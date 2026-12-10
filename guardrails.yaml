@@ -1,0 +1,591 @@
+# Canonical guardrail registry for this stack (version 1).
+#
+# One place that states the engineering standard: the stack, the quality floor, which files are
+# protected and where, which assistant definitions must stay identical, and every policy with the
+# tools, tests and reviewers that enforce it. Version 1 does not generate configuration; instead
+# GuardrailsRegistryTest fails the build when the configuration drifts from this file:
+#
+#   - agents and skills that differ between Claude Code, Codex and Copilot
+#   - protected paths that differ between this file, the edit hook and CODEOWNERS
+#   - a coverage floor or SpotBugs setting that differs from pom.xml
+#   - a policy naming a rule that is not configured, is excluded, or (where a seeded case exists)
+#     did not actually catch that case
+#
+# Changing this file changes the definition of success: it needs code-owner review.
+version: 1
+
+stack:
+  language: java
+  java: 25
+  framework: spring-boot
+  build: maven
+
+quality:
+  coverage:
+    line: 80
+    branch: 70
+  # Enterprise profile: PIT mutation score (./mvnw verify -Pmutation)
+  mutation: 70
+  spotbugs:
+    threshold: Low
+    effort: Max
+  # Error Prone checks that are errors by default; they must not be turned off or down.
+  errorprone_default_errors: [EqualsHashCode]
+
+# Definitions that exist once per assistant and must stay identical (body text for agents, whole
+# files for skills): .claude/, .codex/ and .github/ for agents; .claude/, .agents/ and .github/ for skills.
+assistants:
+  agents:
+    - security-reviewer
+    - performance-reviewer
+    - reliability-reviewer
+    - spring-reviewer
+    - architecture-reviewer
+    - test-reviewer
+    - operations-reviewer
+    - dependency-reviewer
+  skills:
+    - implement-feature
+    - quality-gate
+    - security-audit
+    - performance-audit
+    - database-change
+    - production-readiness
+
+# Risk-based review (tools/review, docs/review-orchestration.md). The classifier matches each trigger
+# against the changed paths and the added and removed lines of the diff; every matched area requires
+# its reviewers, and the CI gate requires a valid review, bound to the exact diff, from each of them.
+# The change's tier decides its route (tiers below), checked by the Risk policy job.
+review:
+  # Tier of a change: very_low only when every changed file is on very_low_paths; otherwise low at
+  # least, so an unknown change still gets a human. A matched trigger raises the tier to its level.
+  # More changed lines than large_change_lines, or a high_risk_paths entry, makes it at least high. A
+  # change to a gate (a protected path with hook: true, unless listed in critical_excludes) changes
+  # the definition of success and is critical; paths that only need a code owner (src/test/,
+  # .reviews/) are reviewed but are not critical on their own. High and critical also require test-reviewer. A model may suggest a
+  # tier (review.sh --suggest), which can raise the tier but never lower it. Content triggers match
+  # lines the change adds or removes in src/main; paths match both names of a renamed file. "{,**/}"
+  # also matches nested projects (reference/...). A file outside this project (a monorepo) selects
+  # an area only through a trigger's repository_paths, matched by its path from the repository root.
+  large_change_lines: 400
+  high_risk_paths: ["{,**/}src/main/java/**/api/**", "**/config/Security*.java", "{,**/}src/main/resources/db/migration/**"]
+  critical_excludes: ["reference/*/src/test/"]
+  very_low_paths: ["{,**/}*.md", "{,**/}*.png", "{,**/}*.svg", "LICENSE"]
+  # What each tier needs before it may merge. approvals: human approvals of the head commit by people
+  # with write access other than the author; maintainer: one of them has maintain or admin
+  # permission (domain and architecture review); design_proposal: the description links a proposal
+  # with every section in design_proposal.sections; auto_merge: may merge on green checks alone.
+  tiers:
+    very_low: {approvals: 0, auto_merge: true}
+    low: {approvals: 1}
+    medium: {approvals: 1}
+    high: {approvals: 1, maintainer: true}
+    critical: {approvals: 2, maintainer: true, design_proposal: true}
+  design_proposal:
+    directory: docs/proposals/
+    sections: [Objective, Scope, Architecture, Data, Failure handling, Compatibility, Testing, Rollback, Rollout]
+  # advisory: the Risk policy job reports what is missing and passes (start here, and stay here with a
+  # single maintainer, who cannot approve their own pull requests); enforce: it blocks the merge.
+  policy_mode: advisory
+  # Independent AI review in CI (review.sh ai-review): each required reviewer runs against a model
+  # with no tools, from the base commit's reviewers and policy, and its review is bound to the diff
+  # by the pipeline, not relayed by the coding agent. It can block a change, never approve one.
+  # mode: off, advisory (report only; start here) or enforce. provider: anthropic, openai (also any
+  # OpenAI-compatible server through base_url), gemini, or command (a program you name that reads
+  # the request as JSON on stdin and prints the answer). The key is read from api_key_env (a CI
+  # secret). Repository variables AI_REVIEW_PROVIDER, AI_REVIEW_MODEL and AI_REVIEW_BASE_URL
+  # override provider, model and base_url without a code change; reviewers: overrides per reviewer,
+  # e.g. security-reviewer: {provider: openai, model: gpt-5, api_key_env: OPENAI_API_KEY}.
+  independent:
+    mode: advisory
+    provider: anthropic
+    model: claude-opus-5-5
+    api_key_env: AI_REVIEW_API_KEY
+    effort: high
+    max_output_tokens: 16000
+    max_input_chars: 300000
+    timeout_minutes: 10
+    reviewers: {}
+  triggers:
+    - area: authentication
+      level: high
+      content: ["oauth2", "Jwt", "PasswordEncoder", "AuthenticationManager", "@EnableWebSecurity"]
+    - area: authorization
+      level: high
+      paths: ["**/config/Security*.java"]
+      content: ["@PreAuthorize", "@Secured", "SecurityFilterChain", "hasRole\\(", "hasAuthority\\(", "canSee\\(", "tenantId"]
+    - area: persistence
+      level: medium
+      paths: ["{,**/}src/main/resources/db/migration/**", "**/persistence/**"]
+      content: ["@Entity", "@Query", "@Modifying", "@Transactional", "JdbcTemplate", "JdbcClient", "DataSource", "@Version"]
+    - area: concurrency
+      level: medium
+      content: ["@Async", "synchronized", "BlockingQueue", "TaskExecutor", "(?i)queue[-_.]?capacity", "(?i)pool[-_.]?(size|max|core)", "ConcurrentHashMap", "ExecutorService", "CompletableFuture", "volatile ", "Atomic[A-Z]", "LongAdder", "Thread\\."]
+    - area: public_api
+      level: medium
+      paths: ["{,**/}src/main/java/**/api/**"]
+      content: ["@RestController", "@(Get|Post|Put|Patch|Delete|Request)Mapping", "@RequestBody", "@PathVariable", "ProblemDetail"]
+    - area: performance
+      level: low
+      content: ["@Cacheable", "@CacheEvict", "FetchType", "Pageable", "PageRequest", "(?i)page[-_]?size", "findAll\\(", "@BatchSize", "Pattern\\.compile", "\\.parallelStream\\("]
+    - area: messaging
+      level: high
+      content: ["enable-auto-commit", "enable\\.auto\\.commit", "AckMode", "ack-mode", "isolation[.-]level", "@KafkaListener", "KafkaTemplate", "@TransactionalEventListener"]
+    - area: irreversible_data
+      level: critical
+      content: ["(?i)\\bdrop\\s+(table|column|schema)\\b", "(?i)\\btruncate\\s+(table\\s+)?\\w", "(?i)\\bdelete\\s+from\\b", "deleteAll\\("]
+    - area: financial_calculation
+      level: critical
+      content: ["RoundingMode", "MathContext", "\\.setScale\\("]
+    - area: dependencies
+      level: medium
+      paths: ["pom.xml", ".mvn/**", "**/pom.xml"]
+    - area: operations
+      level: medium
+      paths: ["src/main/resources/application*.properties", "src/main/resources/application*.yml", "**/src/main/resources/application*.properties", "Dockerfile", "{,**/}src/main/resources/db/migration/**"]
+      content: ["@Scheduled", "@KafkaListener", "management\\.", "MeterRegistry", "(Counter|Timer|Gauge|DistributionSummary)\\.builder"]
+    # CI (the workflows and the composite actions they run) runs every other check: what runs, when
+    # and with what limits (operations), and with which permissions, secrets and untrusted input
+    # (security). repository_paths also match files outside this project by their path from the
+    # repository root: a monorepo's CI lives there.
+    - area: delivery_pipeline
+      level: medium
+      paths: [".github/workflows/**", ".github/actions/**"]
+      repository_paths: [".github/workflows/**", ".github/actions/**"]
+    - area: untrusted_input
+      level: medium
+      content: ["ObjectInputStream", "readObject\\(", "DocumentBuilderFactory", "SAXParserFactory", "XMLInputFactory", "TransformerFactory", "ProcessBuilder", "Runtime\\.getRuntime", "\\b(RestClient|WebClient)\\.(create|builder)\\(", "HttpClient\\.new(HttpClient|Builder)\\(", "new RestTemplate\\(", "RestTemplateBuilder", "URI\\.create\\(", "new URL\\(", "openConnection\\(", "Paths?\\.(get|of)\\(", "new File\\(", "createStatement\\(", "executeQuery\\(", "(?i)\"\\s*(select\\s[^\"]*\\sfrom|insert\\s+into|update\\s+\\w+\\s+set|delete\\s+from)\\s[^\"]*\"\\s*\\+"]
+    - area: resilience
+      level: medium
+      content: ["(?i)retr(y|ies)", "(?i)timeout", "Thread\\.sleep", "catch \\(", "new (FileInputStream|FileReader|BufferedReader|InputStreamReader)", "Files\\.(lines|newBufferedReader|newInputStream)", "getConnection\\("]
+    - area: spring_proxies
+      level: medium
+      content: ["@Async", "@Cacheable", "@CacheEvict", "@CachePut", "@Transactional", "@EventListener", "@Retryable"]
+  required_for:
+    authentication: [security-reviewer]
+    authorization: [security-reviewer]
+    persistence: [spring-reviewer, reliability-reviewer]
+    concurrency: [reliability-reviewer]
+    public_api: [architecture-reviewer, security-reviewer, test-reviewer]
+    performance: [performance-reviewer]
+    messaging: [reliability-reviewer, spring-reviewer]
+    irreversible_data: [reliability-reviewer, security-reviewer]
+    financial_calculation: [reliability-reviewer, test-reviewer]
+    dependencies: [dependency-reviewer]
+    operations: [operations-reviewer]
+    delivery_pipeline: [operations-reviewer, security-reviewer]
+    untrusted_input: [security-reviewer]
+    resilience: [reliability-reviewer]
+    spring_proxies: [spring-reviewer]
+
+# Protected paths. A trailing "/" means a directory. hook: the edit hook (.claude/hooks/protect-gates.sh)
+# asks for approval. codeowners: .github/CODEOWNERS requires code-owner review.
+# Agent capacity controller (docs/capacity-controller.md; review.sh capacity, the Agent capacity
+# workflow). Agents produce changes; reviewers, CI and deployment absorb them. Pressure is the highest
+# of: review demand (rho = PRs opened per working day, each weighted by its tier's human review
+# minutes, over reviewers x review_minutes_per_day), the CI queue time (p90 runner wait over its
+# target) and the change failure rate (failed main-branch runs over its target). Bands: below hold
+# normal, hold..finish hold concurrency, finish..throttle finish existing work first, throttle..pause
+# throttle new noncritical tasks, above pause pause them. Once throttling, normal concurrency resumes
+# only after the pressure stays below recovery_below for recovery_window_minutes. Illustrative
+# defaults: calibrate against your own delivery data.
+capacity:
+  reviewers: 1
+  review_minutes_per_day: 60
+  review_minutes: {very_low: 0, low: 10, medium: 20, high: 45, critical: 90}
+  window_days: 5
+  ci_queue_target_minutes: 10
+  change_failure_target: 0.15
+  min_main_runs: 5              # fewer completed main-branch runs: the failure rate is not counted
+  bands: {hold: 60, finish: 75, throttle: 85, pause: 100}
+  recovery_below: 70
+  recovery_window_minutes: 60
+  min_recovery_readings: 2      # readings below recovery_below inside the window
+  max_reading_gap_minutes: 180  # a longer silence restarts the window (pressure was not observed)
+
+protected_paths:
+  - {path: pom.xml, hook: true, codeowners: true}
+  - {path: .mvn/, hook: true, codeowners: true}
+  - {path: mvnw, hook: true, codeowners: true}
+  - {path: mvnw.cmd, hook: true, codeowners: true}
+  - {path: config/, hook: true, codeowners: true}
+  - {path: guardrails.yaml, hook: true, codeowners: true}
+  - {path: tools/, hook: true, codeowners: true}
+  - {path: docs/review-result.schema.json, hook: true, codeowners: true}
+  - {path: docs/guardrails.schema.json, hook: true, codeowners: true}
+  - {path: .github/workflows/, hook: true, codeowners: true}
+  # Composite actions run inside the workflows, with their permissions and secrets.
+  - {path: .github/actions/, hook: true, codeowners: true}
+  - {path: .github/rulesets/, hook: true, codeowners: true}
+  - {path: .github/CODEOWNERS, hook: true, codeowners: true}
+  - {path: .github/dependabot.yml, hook: true, codeowners: true}
+  - {path: AGENTS.md, hook: true, codeowners: true}
+  - {path: CLAUDE.md, hook: true, codeowners: true}
+  - {path: docs/policy.md, hook: true, codeowners: true}
+  - {path: docs/static-analysis-exclusions.md, hook: true, codeowners: true}
+  - {path: docs/agent-security.md, hook: true, codeowners: true}
+  - {path: docs/reviewers/, hook: true, codeowners: true}
+  - {path: .claude/settings.json, hook: true, codeowners: true}
+  - {path: .claude/hooks/, hook: true, codeowners: true}
+  - {path: .claude/agents/, hook: true, codeowners: true}
+  - {path: .claude/skills/, hook: true, codeowners: true}
+  - {path: .codex/, hook: true, codeowners: true}
+  - {path: .agents/, hook: true, codeowners: true}
+  - {path: .github/copilot-instructions.md, hook: true, codeowners: true}
+  - {path: .github/agents/, hook: true, codeowners: true}
+  - {path: .github/skills/, hook: true, codeowners: true}
+  - {path: .gitleaksignore, hook: true, codeowners: true}
+  - {path: .trivyignore, hook: true, codeowners: true}
+  - {path: .trivyignore.yaml, hook: true, codeowners: true}
+  - {path: .mcp.json, hook: true, codeowners: true}
+  # Architecture rules prompt on edit; all other tests only need review, so routine test work is not interrupted.
+  - {path: src/test/java/*/ArchitectureTest.java, hook: true, codeowners: false}
+  - {path: src/test/, hook: false, codeowners: true}
+  # Recorded reviews are written by tools/review/review.sh record; the gate trusts them, so changes need a code owner.
+  - {path: .reviews/, hook: false, codeowners: true}
+
+# Policies. enforcement.static lists tool:rule ids (pmd, spotbugs, errorprone, archunit, gitleaks);
+# each must be configured and, where a seeded case is listed, must be among the findings measured on
+# that case. enforcement.test names a test in this project or "reviewer-required" (a negative test a
+# reviewer must ask for). cases: seeded cases in examples/defects/ that prove the enforcement.
+policies:
+  - id: PERF-001
+    name: Unnecessary boxing
+    taxonomy: PERF-BOXING
+    severity: low
+    enforcement:
+      static: [pmd:UnnecessaryBoxing, spotbugs:BX_UNBOXING_IMMEDIATELY_REBOXED]
+      reviewer: performance-reviewer
+      evidence: jmh BoxingBenchmark (a boxed accumulator passes every static tool)
+    cases: [redundant-boxing]
+
+  - id: PERF-002
+    name: Work repeated per iteration or call
+    taxonomy: PERF-REPEATED-WORK
+    severity: low
+    enforcement:
+      static: [spotbugs:SBSC_USE_STRINGBUFFER_CONCATENATION]
+      reviewer: performance-reviewer
+      evidence: jmh StringBuildingBenchmark, RegexBenchmark (regex compiled per call passes every static tool)
+    cases: [string-concat-in-loop]
+
+  - id: PERF-003
+    name: Eager log message construction
+    taxonomy: PERF-EAGER-LOG
+    severity: low
+    enforcement:
+      static: [pmd:GuardLogStatement]
+    cases: [eager-log-message]
+
+  - id: PERF-004
+    name: N+1 queries
+    taxonomy: PERF-N-PLUS-ONE
+    severity: medium
+    enforcement:
+      test: reviewer-required
+      reviewer: performance-reviewer
+      evidence: query-count test
+    cases: [n-plus-one-lookups]
+
+  - id: SEC-001
+    name: Object-level authorization
+    taxonomy: SEC-AUTHZ-OBJECT
+    severity: high
+    enforcement:
+      test: reviewer-required
+      reviewer: security-reviewer
+      evidence: cross-user access test
+    cases: [idor-missing-ownership-check]
+
+  - id: SEC-002
+    name: Injection
+    taxonomy: SEC-INJECTION
+    severity: high
+    enforcement:
+      static: [spotbugs:SQL_INJECTION_JDBC, spotbugs:SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE]
+      reviewer: security-reviewer
+    cases: [sql-injection]
+
+  - id: SEC-003
+    name: Path traversal
+    taxonomy: SEC-PATH-TRAVERSAL
+    severity: high
+    enforcement:
+      test: reviewer-required
+      reviewer: security-reviewer
+      evidence: "../ negative test (FindSecBugs misses Path.resolve)"
+    cases: [path-traversal]
+
+  - id: SEC-004
+    name: Weak randomness for security values
+    taxonomy: SEC-WEAK-RANDOM
+    severity: high
+    enforcement:
+      static: [spotbugs:PREDICTABLE_RANDOM]
+    cases: [insecure-random-token]
+
+  - id: SEC-005
+    name: Hardcoded secrets
+    taxonomy: SEC-SECRET
+    severity: critical
+    enforcement:
+      static: [gitleaks:stripe-access-token]
+    cases: [hardcoded-secret]
+
+  - id: SEC-006
+    name: Sensitive data in logs
+    taxonomy: SEC-SENSITIVE-LOG
+    severity: high
+    enforcement:
+      test: reviewer-required
+      reviewer: security-reviewer
+      evidence: log-capture test
+    cases: [card-number-in-logs]
+
+  - id: OPS-001
+    name: Operational endpoints not exposed
+    taxonomy: OPS-EXPOSURE
+    severity: high
+    enforcement:
+      test: ActuatorExposureTest
+      reviewer: operations-reviewer
+    cases: [actuator-overexposure]
+
+  - id: COR-001
+    name: Null safety
+    taxonomy: COR-NULL
+    severity: medium
+    enforcement:
+      static: [errorprone:NullAway]
+    cases: [null-dereference]
+
+  - id: COR-002
+    name: Equality semantics
+    taxonomy: COR-EQUALITY-SEMANTICS
+    severity: medium
+    enforcement:
+      static: [errorprone:BigDecimalEquals, errorprone:EqualsHashCode]
+    cases: [bigdecimal-equals-scale, equals-without-hashcode]
+
+  - id: COR-003
+    name: Reference equality on values
+    taxonomy: COR-REFERENCE-EQUALITY
+    severity: medium
+    enforcement:
+      static: [spotbugs:ES_COMPARING_PARAMETER_STRING_WITH_EQ]
+    cases: [string-reference-equality]
+
+  - id: COR-004
+    name: Integer overflow before widening
+    taxonomy: COR-OVERFLOW
+    severity: medium
+    enforcement:
+      static: [spotbugs:ICAST_INTEGER_MULTIPLY_CAST_TO_LONG]
+    cases: [int-multiply-overflow]
+
+  - id: COR-005
+    name: Money in binary floating point
+    taxonomy: COR-MONEY-FLOAT
+    severity: high
+    enforcement:
+      test: reviewer-required
+      reviewer: test-reviewer
+      evidence: exact-decimal test cases
+    cases: [money-as-double]
+
+  - id: COR-006
+    name: Collection modified while iterating
+    taxonomy: COR-COLLECTION-MUTATION
+    severity: medium
+    enforcement:
+      static: [errorprone:ModifyCollectionInEnhancedForLoop]
+    cases: [modify-list-while-iterating]
+
+  - id: COR-007
+    name: Exhaustive switches over closed types
+    taxonomy: COR-SWITCH-COVERAGE
+    severity: medium
+    enforcement:
+      static: [errorprone:MissingCasesInEnumSwitch]
+    cases: [non-exhaustive-enum-switch]
+
+  - id: REL-001
+    name: Errors are not swallowed
+    taxonomy: REL-SWALLOWED-ERROR
+    severity: medium
+    enforcement:
+      static: [pmd:EmptyCatchBlock]
+      test: reviewer-required
+      reviewer: reliability-reviewer
+      evidence: negative test (a catch that returns a default passes every static tool)
+    cases: [swallowed-exception-empty-catch, swallowed-exception-return-default]
+
+  - id: REL-002
+    name: Exception causes are preserved
+    taxonomy: REL-LOST-CAUSE
+    severity: low
+    enforcement:
+      static: [pmd:PreserveStackTrace]
+    cases: [lost-exception-cause]
+
+  - id: REL-003
+    name: Resources are closed
+    taxonomy: REL-RESOURCE-LEAK
+    severity: high
+    enforcement:
+      static: [spotbugs:OS_OPEN_STREAM, errorprone:StreamResourceLeak]
+    cases: [unclosed-reader, unclosed-files-lines]
+
+  - id: REL-004
+    name: Safe publication of shared state
+    taxonomy: REL-UNSAFE-PUBLICATION
+    severity: high
+    enforcement:
+      static: [spotbugs:DC_DOUBLECHECK]
+      reviewer: reliability-reviewer
+    cases: [double-checked-locking]
+
+  - id: REL-005
+    name: Check-then-act on shared state
+    taxonomy: REL-RACE
+    severity: high
+    enforcement:
+      static: [spotbugs:AT_OPERATION_SEQUENCE_ON_CONCURRENT_ABSTRACTION]
+      reviewer: reliability-reviewer
+      evidence: concurrency stress test (two variants pass every static tool)
+    cases: [race-check-then-act-concurrent-hashmap]
+
+  - id: REL-006
+    name: Bounded request input
+    taxonomy: REL-UNBOUNDED-INPUT
+    severity: medium
+    enforcement:
+      test: reviewer-required
+      reviewer: security-reviewer
+      evidence: oversized-request test
+    cases: [unbounded-request-list]
+
+  - id: ARCH-001
+    name: Constructor injection
+    taxonomy: ARCH-DI
+    severity: medium
+    enforcement:
+      static: [archunit:CONSTRUCTOR_INJECTION_ONLY]
+    cases: [field-injection]
+
+  - id: ARCH-002
+    name: Layer dependencies point inward
+    taxonomy: ARCH-LAYERING
+    severity: medium
+    enforcement:
+      static: [archunit:LAYERS_ARE_RESPECTED, archunit:SERVICES_MUST_NOT_DEPEND_ON_API]
+    cases: [service-depends-on-api]
+
+  - id: MAINT-001
+    name: Bounded method complexity
+    taxonomy: MAINT-COMPLEXITY
+    severity: low
+    enforcement:
+      static: [pmd:CognitiveComplexity]
+    cases: [deeply-nested-conditions]
+
+  - id: MAINT-002
+    name: Java naming conventions
+    taxonomy: MAINT-NAMING
+    severity: low
+    enforcement:
+      static: [pmd:MethodNamingConventions, pmd:FormalParameterNamingConventions, pmd:LocalVariableNamingConventions]
+    cases: [naming-conventions]
+
+  - id: SEC-007
+    name: No native deserialization of untrusted data
+    taxonomy: SEC-DESERIALIZATION
+    severity: critical
+    enforcement:
+      static: [spotbugs:OBJECT_DESERIALIZATION]
+    cases: [unsafe-deserialization]
+
+  - id: SEC-008
+    name: XML parsers refuse external entities
+    taxonomy: SEC-XXE
+    severity: high
+    enforcement:
+      static: [spotbugs:XXE_DOCUMENT]
+    cases: [xml-external-entities]
+
+  - id: SEC-009
+    name: Outbound requests only to allowlisted hosts
+    taxonomy: SEC-SSRF
+    severity: high
+    enforcement:
+      test: reviewer-required
+      reviewer: security-reviewer
+      evidence: test that internal hosts are refused before connecting
+    cases: [ssrf-user-supplied-url]
+
+  - id: SEC-010
+    name: Requests cannot set privileged fields
+    taxonomy: SEC-MASS-ASSIGNMENT
+    severity: high
+    enforcement:
+      test: reviewer-required
+      reviewer: security-reviewer
+      evidence: test that a privileged field in the request has no effect
+    cases: [mass-assignment-admin-flag]
+
+  - id: COR-008
+    name: Thread-safe date handling with an explicit zone
+    taxonomy: COR-DATE-TIME
+    severity: medium
+    enforcement:
+      static: [spotbugs:STCAL_INVOKE_ON_STATIC_DATE_FORMAT_INSTANCE]
+    cases: [shared-date-format]
+
+  - id: REL-007
+    name: Bounded retries with backoff
+    taxonomy: REL-RETRY-STORM
+    severity: high
+    enforcement:
+      test: reviewer-required
+      reviewer: reliability-reviewer
+      evidence: test that attempts are bounded and spaced
+    cases: [retry-storm]
+
+  - id: REL-008
+    name: Consistent lock ordering
+    taxonomy: REL-DEADLOCK
+    severity: high
+    enforcement:
+      test: reviewer-required
+      reviewer: reliability-reviewer
+      evidence: concurrent opposite-order test with a timeout
+    cases: [deadlock-lock-order]
+
+  - id: REL-009
+    name: Remote calls share the request's timeout budget
+    taxonomy: REL-TIMEOUT-BUDGET
+    severity: medium
+    enforcement:
+      test: reviewer-required
+      reviewer: reliability-reviewer
+      evidence: total-elapsed test with slow dependencies
+    cases: [timeout-budget-exceeded]
+
+  - id: OPS-002
+    name: In-memory structures keyed by request data are bounded
+    taxonomy: OPS-RESOURCE-EXHAUSTION
+    severity: high
+    enforcement:
+      test: reviewer-required
+      reviewer: operations-reviewer
+      evidence: test with many distinct keys asserting the bound
+    cases: [unbounded-request-cache]
+
+  - id: ARCH-003
+    name: No package cycles
+    taxonomy: ARCH-CYCLE
+    severity: medium
+    enforcement:
+      reviewer: architecture-reviewer
+      evidence: "no layer catches it yet (cyclic-service-packages is a false negative); candidate: an ArchUnit slices-free-of-cycles rule"
+    cases: [cyclic-service-packages]
