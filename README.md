@@ -1,6 +1,6 @@
 # order-service
 
-Java 25 / Spring Boot service built on the
+Java 21 / Spring Boot service built on the
 [AI Engineering Guardrails](https://github.com/udayabaski/ai-engineering-guardrails) blueprint.
 Every change, whether from a person or an AI assistant, goes through the same instructions,
 specialist reviews, quality gates and CI checks.
