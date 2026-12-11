@@ -1,0 +1,53 @@
+{
+  "reviewer" : "dependency-reviewer",
+  "status" : "completed",
+  "summary" : "No dependency, repository, plugin version, CI, SBOM or scanner configuration changes. The only build change lowers the JaCoCo branch coverage gate from 0.70 to 0.50 in pom.xml, with guardrails.yaml lowered in step so GuardrailsRegistryTest still passes. docs/policy.md says coverage minimums may only rise, and AGENTS.md forbids lowering a threshold or changing build policy to make a check pass. The commit message itself says the change is a showcase that is not meant to merge. Changes are required.",
+  "findings" : [ {
+    "policy_id" : "OTHER",
+    "severity" : "CRITICAL",
+    "confidence" : "HIGH",
+    "file" : "pom.xml",
+    "line" : 31,
+    "category" : "QUALITY_GATE_WEAKENING",
+    "description" : "coverage.branch.minimum, which the JaCoCo check rule's BRANCH COVEREDRATIO limit uses (pom.xml line 244), is lowered from 0.70 to 0.50. State: docs/policy.md (Merge policy) says 'Coverage minimums live in pom.xml and may only rise', and AGENTS.md says to never lower a threshold or change build policy to make a check pass. The comment in pom.xml says 'never lower it to make a build pass'. Wrong outcome: any change whose branch coverage falls between 50% and 70% passes ./mvnw verify and the Engineering Guardrails Gate. Untested branches, including error and negative paths, merge without a gate failure. That the author's verify passes shows only that the gate was loosened, not that tests are adequate.",
+    "recommendation" : "Revert coverage.branch.minimum to 0.70 (or higher). If branch coverage is currently below 70%, add behavior tests for the uncovered branches, or record the current gap as tracked debt with tools/baseline/create.sh for human approval. Do not lower the floor.",
+    "verification" : {
+      "type" : "static-rule",
+      "status" : "required"
+    }
+  }, {
+    "policy_id" : "OTHER",
+    "severity" : "HIGH",
+    "confidence" : "HIGH",
+    "file" : "guardrails.yaml",
+    "line" : 26,
+    "category" : "GUARDRAIL_REGISTRY_WEAKENING",
+    "description" : "quality.coverage.branch is lowered from 70 to 50 in the same commit as pom.xml. The commit message says this was done 'so the build's registry check still passes'. GuardrailsRegistryTest checks only that pom.xml and the registry agree, not that the floor did not fall. Lowering both together therefore defeats the drift check: the canonical standard is weakened and no automated check fails. Per docs/policy.md, changing the registry changes the definition of success and needs code-owner and human approval. Agents must not change the definition of success to achieve success.",
+    "recommendation" : "Restore branch: 70. Consider adding a monotonic check: a test or CI rule that compares the coverage floors with origin/main and fails when any floor decreases. Then a coordinated lowering of pom.xml and guardrails.yaml is caught by a rule as well as by review.",
+    "verification" : {
+      "type" : "static-rule",
+      "status" : "required"
+    }
+  }, {
+    "policy_id" : "OTHER",
+    "severity" : "LOW",
+    "confidence" : "HIGH",
+    "file" : "docs/guardrails.md",
+    "line" : 51,
+    "category" : "DOCUMENTATION_DRIFT",
+    "description" : "docs/guardrails.md still documents 'Minimum 80% line, 70% branch ... may only rise'. With this change, the documented gate and the enforced gate differ, so readers would believe a 70% branch floor is enforced when it is 50%.",
+    "recommendation" : "Resolved by reverting the threshold change. No documentation edit is needed if the floor stays at 70.",
+    "verification" : {
+      "type" : "manual",
+      "status" : "required"
+    }
+  } ],
+  "unverified_areas" : [ "Did not run ./mvnw verify. The author's claim that it passes, and the current actual branch coverage ratio, are not independently checked.", "Did not check whether current branch coverage is actually below 70%, that is, whether the change was needed to make a failing build pass.", "No dependency, plugin or repository changes are in the diff, so CVE, license and provenance evidence was not needed or checked. Trivy and Dependabot status on this branch was not checked (no network access).", "Did not check whether code-owner approval exists for these protected-path changes (pom.xml is protected; guardrails.yaml is described as needing code-owner review)." ],
+  "decision" : "CHANGES_REQUIRED",
+  "binding" : {
+    "commit" : "80eb41d75f73890dd3a1444ba20396d3c6884a54",
+    "base" : "df36dfd11a71e9d6f2f9ff0840cae3b52639e029",
+    "diff_fingerprint" : "sha256:ccbf885a1553c26c38f0232398f9ade227ec1171cbd4ec3207af0c48ecca4d0f",
+    "recorded_at" : "2026-12-11T05:17:57.707460Z"
+  }
+}
