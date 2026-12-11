@@ -1,0 +1,40 @@
+{
+  "reviewer" : "dependency-reviewer",
+  "status" : "completed",
+  "summary" : "Round 1 of order-service upgrade/platform-b763631 at e0d857b (origin/main...HEAD), checked in a fresh clone (up4-dep-copy), offline only. There are no dependency, plugin version, repository or mirror changes. The build changes match the framework at b7636315825b61ea8221fd8e3e68f020873bce8d. .mvn/maven.config, .mvn/jvm.config and .mvn/wrapper/maven-wrapper.properties are byte-identical to java-spring-boot/.mvn at that commit, and the framework's .mvn has no other files. The added and removed lines of the pom.xml diff are identical to the framework's pom.xml diff from the previous pin 49a3733 to b763631: PMD outputFormat xdoc only. The framework's only build changes between the two pins are those same two (pom.xml and .mvn/maven.config). Its reusable workflows quality, security, codeql, review and report, and its mvnw and config, are unchanged. So moving every uses: pin in ci.yml and scheduled-scans.yml to the full SHA b7636315 changes no CI permissions, actions or job behaviour. Those two files change only the pinned SHA, and the gate's needs are unchanged. platform-commit is updated to match. No changes to config/, mvnw, dependabot, CODEOWNERS or Trivy ignores. The guardrails.yaml changes are routing only (code-reviewer and the production_code trigger), with no quality floor change. ./mvnw -o -B clean verify passes: 397 tests, 0 failures, 22 skipped, in pre-existing classes this diff does not touch. PMD writes target/pmd.xml and target/reports/pmd.xdoc. The two LOW test-pin gaps from the framework review carry over.",
+  "findings" : [ {
+    "policy_id" : "OTHER",
+    "severity" : "LOW",
+    "confidence" : "HIGH",
+    "file" : "src/test/java/com/acme/orderservice/GuardrailsRegistryTest.java",
+    "line" : 237,
+    "category" : "INCOMPLETE_CONFIGURATION_PIN",
+    "description" : "Inherited unchanged from the framework (#49; I reported it there in round 2). setting() takes the first matching line (findFirst), but Maven applies the last one. With a second line '-Daether.transport.http.retryHandler.intervalMax=999999' appended to .mvn/maven.config, the test still passed (exit 0), while help:evaluate showed the effective value as 999999. A later duplicate line can therefore lift the cap and the test will not catch it.",
+    "recommendation" : "Fail on duplicate retryHandler keys, or read the last occurrence (as Maven does) before checking the bound.",
+    "verification" : {
+      "type" : "unit-test",
+      "status" : "required"
+    }
+  }, {
+    "policy_id" : "OTHER",
+    "severity" : "LOW",
+    "confidence" : "HIGH",
+    "file" : "src/test/java/com/acme/orderservice/GuardrailsRegistryTest.java",
+    "line" : 225,
+    "category" : "INCOMPLETE_CONFIGURATION_PIN",
+    "description" : "Inherited unchanged from the framework (#49; I reported it there in round 2). The test bounds intervalMax but checks only count >= 6, with no upper bound. The worst-case wait per request is about count x intervalMax. With count=50 the test passed (exit 0), but one rate-limited request could then wait about 50 minutes, longer than every Maven CI job. The assertion message 'a Retry-After cannot outlast the CI job' therefore holds only while count stays small.",
+    "recommendation" : "Also bound count, or assert count x intervalMax below the shortest Maven job budget (the 15-minute SBOM job), for example <= 10 minutes.",
+    "verification" : {
+      "type" : "unit-test",
+      "status" : "required"
+    }
+  } ],
+  "unverified_areas" : [ "Did not observe the reusable workflows running at b7636315 in GitHub Actions. That they are unchanged since 49a3733 was checked with git diff in the framework clone.", "Did not check why 22 tests skip (BaselineDebtTest, PlatformCallerTest, RoutingEvaluationTest, ReviewerRecallTest). Those classes are not changed by this diff. Test adequacy belongs to the test reviewer.", "Did not review the non-build parts of the upgrade (review harness Java, reviewer definitions, docs, the guardrails.yaml routing). They are outside dependency scope beyond confirming they change no build, dependency or quality floor.", "Did not reproduce Maven Central 429 or Retry-After behaviour (no network). The retry analysis is the one from the framework review of resolver 2.0.26.", "Did not check code-owner approval for the protected paths (pom.xml, .mvn/, .github/workflows/, guardrails.yaml, src/test/)." ],
+  "decision" : "APPROVED",
+  "binding" : {
+    "commit" : "e0d857b750dfcfee8f680c00379c6b287bce7385",
+    "base" : "0f85bc570a434c1f6b50ce030961880bbbadaa26",
+    "diff_fingerprint" : "sha256:433ff30464ea66774fe3507380dd0883cccde5f7f49b36cd2416571f4a3cb776",
+    "recorded_at" : "2026-12-11T18:05:53.551623Z"
+  }
+}

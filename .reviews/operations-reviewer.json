@@ -1,14 +1,40 @@
 {
   "reviewer" : "operations-reviewer",
   "status" : "completed",
-  "summary" : "Round 2 at 7e37653. The only change since e23026e sets guardrails.yaml back to policy_mode: advisory, so guardrails.yaml now matches origin/main and is out of the diff. That resolves the HIGH: the Risk policy reports and passes, and no gate-path change, Dependabot bump, pin upgrade or rollback can be stuck behind a critical route the single maintainer cannot satisfy. The pins are still consistent at 49a3733ea79489b4d4857e7c3a16e8963c45e183: 5 uses: lines in ci.yml, 2 in scheduled-scans.yml, and platform-commit. The upgrade itself is the reviewed template: review-event triggers, merge_group, the concurrency and cancel expression, the gate script, and the fetch-maven mirror fallback. It is safe in advisory mode. In advisory mode, review events still re-run the full CI, the cost accepted in framework #44 to #46. The MEDIUM (ruleset JSON not yet changed) is answered by the stated order of follow-up pull requests: verify code-owner blocking at count 0, change the live ruleset together with its JSON, then add merge_queue with a timeout above 60 and allow_auto_merge. None of these belongs in this pull request, and the recorded count of 1 stays the safe direction meanwhile. The LOW docs wording moves to the framework as a follow-up.",
-  "findings" : [ ],
-  "unverified_areas" : [ "Live GitHub ruleset, merge-queue and auto-merge settings (only the recorded JSON was read; no external contact).", "That 49a3733 is still on the framework's main on GitHub; checked only against the remote-tracking refs of local clones as of their last fetch.", "This pull request's own CI run on GitHub was not observed; ./mvnw verify passing is the coordinator's report, not re-run here.", "The src/test changes were not re-read line by line in this repository; they were reviewed in the framework pull requests." ],
+  "summary" : "Round 1 of upgrade/platform-b763631 at e0d857b. Pins are consistent: 5 uses: lines in ci.yml and 2 in scheduled-scans.yml move from 49a3733 to b7636315825b61ea8221fd8e3e68f020873bce8d, none of 49a3733 is left, and platform-commit records the same SHA. b763631 ('Every production change gets a general AI reviewer (code-reviewer) (#50)') is on the framework's origin/main in the local clones. The project's own merge-queue setup is kept. .github/rulesets/main-merge-queue.json is untouched by the diff: a merge_queue rule (SQUASH, ALLGREEN, check_response_timeout_minutes 75) in its own ruleset, with an admin bypass for pull requests only. docs/policy.md line 101, which describes it, is unchanged. The 75-minute timeout is above the longest jobs the gate waits for in the queue: 30-minute Quality and CodeQL, then report and gate. guardrails.yaml keeps policy_mode: advisory and independent mode: advisory, and the quality floors on main are present for the new floor check to compare against. The .mvn/maven.config retry properties (count 6, interval 10 s, intervalMax 60 s) use the aether.transport.http.retryHandler.* names, which exist in maven-resolver 2.0.26 as shipped with the pinned Maven 3.10.2, so they take effect and are not silently ignored. PMD outputFormat xdoc removes the site-descriptor lookup that a 429 could fail. What changes for open pull requests: the strict required-checks ruleset makes each one update to main, which runs the new registry and the new pinned harness. From then on, every open pull request that touches src/main fails Review coverage until a code-reviewer review is recorded for its diff. Review coverage blocks whatever policy_mode says, so advisory mode does not soften this. A pull request that lowers a quality floor now also needs a maintainer's floor approval. Both are intended, fail closed, and only need communicating. Two LOW notes follow; nothing blocks.",
+  "findings" : [ {
+    "policy_id" : "OTHER",
+    "severity" : "LOW",
+    "confidence" : "HIGH",
+    "file" : "guardrails.yaml",
+    "line" : 168,
+    "category" : "ROLLOUT_OPEN_PULL_REQUESTS",
+    "description" : "Once this merges, the production_code trigger ({,**/}src/main/**, required_for code-reviewer) applies to every open pull request at its next run: the strict up-to-date rule forces an update to main, and the merge ref already contains the new registry. A pull request that touches src/main and was green before now fails Review coverage, part of the required Engineering Guardrails Gate, until someone runs code-reviewer and records the review in .reviews/. Recording it is a code-owned change, so an owner must approve it. Nothing is unsafe (it fails closed), but authors will see red gates they did not cause. With an AI review key set, every src/main pull request also adds one more model call per run, and review events already re-run the full CI.",
+    "recommendation" : "Say in the pull request description, or announce on merge, that open src/main pull requests need a code-reviewer review recorded (tools/review/review.sh plan lists it) after they update to main. If the AI key is set, expect one more reviewer call per src/main run.",
+    "verification" : {
+      "type" : "manual",
+      "status" : "not-applicable"
+    }
+  }, {
+    "policy_id" : "OTHER",
+    "severity" : "LOW",
+    "confidence" : "MEDIUM",
+    "file" : ".mvn/maven.config",
+    "line" : 1,
+    "category" : "RETRY_BUDGET",
+    "description" : "With count 6, an interval of 10 s and a 60 s cap, a single artifact that keeps answering HTTP 429 or 503 can wait several minutes (roughly 10+20+40+60+60+60 s, or longer if Retry-After asks for more, up to intervalMax per wait) before the build fails. In a cold-cache job (no Maven cache in jobs that judge a pull request) with many rate-limited artifacts, the waits add up, and the 30-minute Quality or CodeQL job can hit its timeout. The job then shows as timed out or cancelled instead of failing quickly with a clear resolver error. It still fails closed and the gate blocks; only the diagnosis is slower. The same settings also apply to developers' local builds.",
+    "recommendation" : "Accept as is, or watch the first rate-limited run. If jobs time out rather than fail, lower the count or intervalMax so the resolver error surfaces before the job timeout (the retried artifact then shows in the job log).",
+    "verification" : {
+      "type" : "manual",
+      "status" : "required"
+    }
+  } ],
+  "unverified_areas" : [ "Live GitHub settings: whether the main: merge queue ruleset is active with the recorded parameters, and whether its admin bypass and the required-checks ruleset match the JSON (no external contact).", "That b763631 is still on the framework's main on GitHub; checked only against the remote-tracking refs of local clones as of their last fetch.", "How the pinned review.yml at b763631 selects the registry for Review coverage (base versus pull request); I inferred from the merge ref that open pull requests get the new trigger either way.", "Resolver behaviour under real 429 responses (Retry-After handling and total wait); only the property names were confirmed in the local maven-resolver 2.0.26 jars.", "The src/test harness changes (QualityFloors, Approvals, IndependentReview, ReviewCli and their tests) were not read line by line; they come from the framework at b763631.", "./mvnw verify passing is the coordinator's report; not re-run here." ],
   "decision" : "APPROVED",
   "binding" : {
-    "commit" : "7e376537a8e2a5b58228587bc8964aa24dffef67",
-    "base" : "034e94a4ae30699d78ee7207b0fef310dace5e5a",
-    "diff_fingerprint" : "sha256:cec8391bf91a581697e9066d0647fbb477c88dd52a2e9a134e8f599335935253",
-    "recorded_at" : "2026-12-11T03:25:30.637966Z"
+    "commit" : "e0d857b750dfcfee8f680c00379c6b287bce7385",
+    "base" : "0f85bc570a434c1f6b50ce030961880bbbadaa26",
+    "diff_fingerprint" : "sha256:433ff30464ea66774fe3507380dd0883cccde5f7f49b36cd2416571f4a3cb776",
+    "recorded_at" : "2026-12-11T18:05:52.876589Z"
   }
 }
