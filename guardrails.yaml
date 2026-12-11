@@ -86,7 +86,7 @@ review:
     sections: [Objective, Scope, Architecture, Data, Failure handling, Compatibility, Testing, Rollback, Rollout]
   # advisory: the Risk policy job reports what is missing and passes (start here, and stay here with a
   # single maintainer, who cannot approve their own pull requests); enforce: it blocks the merge.
-  policy_mode: advisory
+  policy_mode: enforce
   # Independent AI review in CI (review.sh ai-review): each required reviewer runs against a model
   # with no tools, from the base commit's reviewers and policy, and its review is bound to the diff
   # by the pipeline, not relayed by the coding agent. It can block a change, never approve one.

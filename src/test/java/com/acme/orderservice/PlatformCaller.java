@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -28,7 +29,9 @@ public final class PlatformCaller {
   /** A full commit SHA: the only ref a call may be pinned to. */
   public static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}");
 
-  /** The one gate script: every result must be success, or a skipped review outside a PR. */
+  /**
+   * The one gate script: every result must be success, or a skipped review outside a PR or review.
+   */
   public static final String GATE_SCRIPT =
       """
       { echo '## Engineering Guardrails Gate'; echo '| Workflow | Result |'; echo '|---|---|'
@@ -36,8 +39,27 @@ public final class PlatformCaller {
       # Only the review may be skipped, and only outside pull requests (no diff to review).
       echo "$RESULTS" | jq -e --arg event "$EVENT" '
         to_entries | length > 0 and all(.[]; .value.result == "success"
-          or (.key == "review" and $event != "pull_request" and .value.result == "skipped"))'
+          or (.key == "review" and ($event | IN("pull_request", "pull_request_review") | not) and .value.result == "skipped"))'
       """;
+
+  /**
+   * A pull request and its reviews share a group; every other run (main, the queue) has its own.
+   */
+  public static final String CONCURRENCY_GROUP =
+      "${{ github.workflow }}-${{ (github.event_name == 'pull_request'"
+          + " || github.event_name == 'pull_request_review') && github.ref || github.sha }}";
+
+  /**
+   * What cancels a run in progress: a push, or a review that can only make the result stricter (a
+   * dismissal, or a request for changes from someone whose review counts: anyone else's would
+   * cancel runs without changing the route). An approval or a comment waits instead.
+   */
+  public static final String CANCEL =
+      "${{ github.event_name == 'pull_request' || (github.event_name == 'pull_request_review'"
+          + " && (github.event.action == 'dismissed'"
+          + " || (github.event.review.state == 'changes_requested'"
+          + " && contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'),"
+          + " github.event.review.author_association)))) }}";
 
   private static final YAMLMapper YAML = YAMLMapper.builder().build();
   private static final Map<String, String> SCAN_PERMISSIONS =
@@ -97,6 +119,25 @@ public final class PlatformCaller {
             .containsAll(keys(gate))
         || !"ubuntu-latest".equals(gate.path("runs-on").asString(""))) {
       problems.add("the gate job has settings besides its name, needs, runner, timeout and step");
+    }
+    // Triggers: a review runs the checks again (the Risk policy sees it), a merge queue gets the
+    // gate
+    // on its commit, and only a push to a pull request cancels a run in progress.
+    JsonNode on = doc.path("on");
+    Set<String> reviewTypes = new TreeSet<>();
+    on.path("pull_request_review").path("types").forEach(t -> reviewTypes.add(t.asString()));
+    if (!on.has("pull_request")
+        || !reviewTypes.equals(Set.of("submitted", "dismissed"))
+        || !on.has("merge_group")) {
+      problems.add(
+          "ci.yml does not run on pull_request, pull_request_review [submitted, dismissed] and"
+              + " merge_group");
+    }
+    if (!CONCURRENCY_GROUP.equals(doc.path("concurrency").path("group").asString(""))
+        || !CANCEL.equals(doc.path("concurrency").path("cancel-in-progress").asString(""))) {
+      problems.add(
+          "the concurrency is not one group per pull request, cancelled by a push, a request for"
+              + " changes or a dismissal");
     }
     if (doc.has("defaults") || doc.has("env")) {
       problems.add("the workflow sets defaults or env, which the gate's step would inherit");
@@ -190,6 +231,33 @@ public final class PlatformCaller {
       problems.add("crons " + crons + " but the jobs run on " + used);
     }
     return problems;
+  }
+
+  /**
+   * What is wrong with .github/workflows/platform-commit, the commit the project files were copied
+   * from (empty when there is none): it must be exactly that one full SHA and equal the pin.
+   */
+  public static List<String> sourceProblems(Optional<String> file, String pin) {
+    if (file.isEmpty()) {
+      return List.of(
+          "no .github/workflows/platform-commit: the commit the project files came from is not recorded");
+    }
+    String recorded = file.get();
+    String commit =
+        recorded.endsWith("\n") ? recorded.substring(0, recorded.length() - 1) : recorded;
+    if (!COMMIT.matcher(commit).matches()) {
+      return List.of(".github/workflows/platform-commit is not one full commit SHA");
+    }
+    if (!commit.equals(pin)) {
+      return List.of(
+          "the calls are pinned to "
+              + pin
+              + " but the project files came from "
+              + commit
+              + ": bring the project files to the new commit (the framework's docs, Upgrading the"
+              + " pin), then record it in .github/workflows/platform-commit");
+    }
+    return List.of();
   }
 
   /** A call's permissions and inputs: what the called workflow needs, on the whole repository. */
