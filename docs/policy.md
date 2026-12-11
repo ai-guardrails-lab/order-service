@@ -116,3 +116,5 @@ A finding exception (SpotBugs exclude filter, `.trivyignore`, `.gitleaksignore`,
 
 ## Risk routing
 All changes: fast checks. Security, public API, persistence, async, dependency or deployment changes: relevant specialist review plus targeted tests. Hot-path changes: repeatable JMH or service load tests. Reviewers must distinguish confirmed defects from hypotheses and state unverified areas. Human approval is required for high-risk changes.
+
+<!-- count-0 verification: code-owned path -->
