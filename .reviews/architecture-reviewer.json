@@ -1,0 +1,27 @@
+{
+  "reviewer" : "architecture-reviewer",
+  "status" : "completed",
+  "summary" : "Round 2, reviewed in a fresh clone of feat/discounted-total at 32b418f. Round-1 LOW 1 (DUPLICATED_BUSINESS_RULE) is resolved. PriceService.MAX_DISCOUNT_PERCENT is now the single source of truth, used by the service guard and by @Max on TotalRequest.discountPercent. The new import from api to service follows the permitted direction (LAYERS_ARE_RESPECTED, SERVICES_MUST_NOT_DEPEND_ON_API), and ArchitectureTest still passes. The service's exception message still has the literal text '0 and 100'. That is cosmetic and not reported as a finding. The new Javadoc states the contract: /total is a quote calculator whose discount the caller chooses, and any future order or payment flow must take its discount from data the caller cannot choose. That is the right boundary to record. The added tests pin rounding down to the cent, compare every percent against exact decimal arithmetic, and cover the lower bounds, the price ceiling and overflow of the discount product. The change still only adds an endpoint (/subtotal is unchanged), and it adds no new packages, dependencies or cycles. Offline in the fresh clone, ArchitectureTest (8), PriceServiceTest (12) and PriceControllerTest (20) pass. Round-1 LOW 2 (no ArchUnit cycle rule) is pre-existing and was accepted as a follow-up for a separate pull request; it is carried forward below and does not block this change.",
+  "findings" : [ {
+    "policy_id" : "ARCH-003",
+    "severity" : "LOW",
+    "confidence" : "HIGH",
+    "file" : "src/test/java/com/acme/orderservice/ArchitectureTest.java",
+    "line" : 26,
+    "category" : "MISSING_STRUCTURAL_RULE",
+    "description" : "Carried from round 1 and accepted as a follow-up; this was already missing before this diff. This change introduces no package cycle (only api -> service). But ArchitectureTest has no slices-free-of-cycles rule, so a future cycle between subpackages, for example two service subpackages depending on each other, would pass every gate. guardrails.yaml lists ARCH-003 as covered by reviewer only.",
+    "recommendation" : "In a separate pull request, add 'slices().matching(\"com.acme.orderservice.(*)..\").should().beFreeOfCycles()' to ArchitectureTest and update the ARCH-003 registry entry. Both files are protected and need code-owner approval.",
+    "verification" : {
+      "type" : "static-rule",
+      "status" : "required"
+    }
+  } ],
+  "unverified_areas" : [ "The full './mvnw -B clean verify' gate was not run. Only ArchitectureTest, PriceServiceTest and PriceControllerTest were run, offline, in a fresh clone at 32b418f. The coordinator's report that verify passes was not independently confirmed.", "External API consumers and any published contract (OpenAPI or client SDKs): the repository has none.", "Business sign-off on rounding the discount down to the cent, and on keeping /total a quote endpoint whose discount the caller chooses. Both are product decisions; the code, Javadoc and tests are consistent with them.", "The changes to .reviews/*.json in this branch are records of the review process and were not assessed as architecture." ],
+  "decision" : "APPROVED",
+  "binding" : {
+    "commit" : "32b418fafa8aee3bc6db6e9720db05519a840784",
+    "base" : "df36dfd11a71e9d6f2f9ff0840cae3b52639e029",
+    "diff_fingerprint" : "sha256:91684401bbc0e7bd80a4c6bc4f4d5ae920d005f1862ab1ba74df7c805874faa4",
+    "recorded_at" : "2026-12-11T05:21:30.831286Z"
+  }
+}

@@ -57,4 +57,49 @@ class PriceControllerTest {
         .hasStatus(HttpStatus.BAD_REQUEST)
         .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
   }
+
+  @Test
+  void returnsDiscountedTotal() {
+    assertThat(mvc.get().uri("/total?unitPriceCents=333&quantity=1&discountPercent=10"))
+        .hasStatusOk()
+        .bodyText()
+        .isEqualTo("300");
+  }
+
+  @Test
+  void totalAcceptsLowerBounds() {
+    assertThat(mvc.get().uri("/total?unitPriceCents=0&quantity=0&discountPercent=0"))
+        .hasStatusOk()
+        .bodyText()
+        .isEqualTo("0");
+    assertThat(mvc.get().uri("/total?unitPriceCents=200&quantity=3&discountPercent=0"))
+        .hasStatusOk()
+        .bodyText()
+        .isEqualTo("600");
+  }
+
+  @Test
+  void totalAcceptsUpperBounds() {
+    assertThat(mvc.get().uri("/total?unitPriceCents=100000000&quantity=10000&discountPercent=100"))
+        .hasStatusOk()
+        .bodyText()
+        .isEqualTo("0");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "unitPriceCents=200&quantity=3",
+        "unitPriceCents=200&quantity=3&discountPercent=-1",
+        "unitPriceCents=200&quantity=3&discountPercent=101",
+        "unitPriceCents=200&quantity=3&discountPercent=abc",
+        "unitPriceCents=-1&quantity=3&discountPercent=10",
+        "unitPriceCents=200&quantity=10001&discountPercent=10",
+        "unitPriceCents=100000001&quantity=1&discountPercent=10"
+      })
+  void totalRejectsInvalidInputWithProblemDetail(String query) {
+    assertThat(mvc.get().uri("/total?" + query))
+        .hasStatus(HttpStatus.BAD_REQUEST)
+        .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+  }
 }
