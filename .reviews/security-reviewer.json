@@ -1,27 +1,27 @@
 {
   "reviewer" : "security-reviewer",
   "status" : "completed",
-  "summary" : "Round 2 of order-service PR #2 (origin/main...7e37653). The only change since e23026e is 7e37653, which sets policy_mode back to advisory. guardrails.yaml is now identical to origin/main and drops out of the diff, which has 14 files. That closes the MEDIUM governance-lockout finding: with advisory mode the Risk policy reports and passes, so the required-checks ruleset cannot leave a single-maintainer repository unable to merge. The rest of the diff is unchanged from round 1. It matches the framework at 49a3733 after the generator's renames and edits, every pin and platform-commit name 49a3733ea79489b4d4857e7c3a16e8963c45e183, and the workflow, harness and fetch-maven.sh changes are the ones approved in framework PRs #44 to #46. The ruleset files keep required_approving_review_count 1 with code-owner review. The LOW about the approval count stays as the accepted follow-up. It matters only if the count is lowered to 0 together with enforce.",
+  "summary" : "order-service settings/merge-queue (origin/main...a959336). The gate stays unbypassable for admins. GitHub layers every active ruleset that targets a branch, and a bypass applies only to the ruleset that lists it. The admin bypass in main-merge-queue.json therefore lifts only the merge_queue rule. main-required-checks.json, which has no bypass actors and is unchanged, still requires a pull request and the Engineering Guardrails Gate. It requires that gate from integration 15368 (GitHub Actions), so another app cannot satisfy it, on an up-to-date branch (strict). It also still forbids force pushes and deletion. bypass_mode pull_request also means the new bypass grants no direct push. The author's live observation fits this layering: `gh pr merge --admin` was refused while the queue rule sat in the no-bypass ruleset. Compared with main, the change adds a queue for everyone who is not an admin, which is stricter, and leaves admins as before. Admins could already merge a pull request without code-owner approval, through the code-owner ruleset's pull-request bypass, once the gate was green. Compared with the previous live state, where the queue had no bypass, an admin can now merge a pull request outside the queue. That pull request is merged with the gate green on its head, which is up to date with main, so it skips only the queue's second gate run on the merge_group commit. The queue's grouping protection does not apply to that merge. The diff's other two files are docs/policy.md and the recorded test review (.reviews/test-reviewer.json, code-owned). The docs are accurate in substance, with one imprecise phrase, reported as LOW. No secrets, workflow code or permissions change.",
   "findings" : [ {
     "policy_id" : "OTHER",
     "severity" : "LOW",
-    "confidence" : "LOW",
-    "file" : ".github/rulesets/main-code-owner-review.json",
-    "line" : 24,
-    "category" : "BRANCH_PROTECTION",
-    "description" : "Accepted follow-up, unchanged. The ruleset file keeps required_approving_review_count: 1, which is safe. The shipped docs suggest count 0 for an enforcing project. If the live ruleset were set to 0 before verifying that GitHub still requires a code owner at 0, a code-owned change (ci.yml, src/test) could merge with no human, and the live settings could stop matching this file.",
-    "recommendation" : "Change the count only together with the live ruleset, after a verification PR shows that a code-owned change stays blocked at count 0, and record the result.",
+    "confidence" : "HIGH",
+    "file" : "docs/policy.md",
+    "line" : 101,
+    "category" : "DOCUMENTATION_ACCURACY",
+    "description" : "The main-merge-queue.json bullet says 'Admins may bypass the queue, and only the queue'. A reader can take that to mean an admin's merge outside the queue still needs code-owner approval. It does not. The same admin role also bypasses main-code-owner-review.json, as the next bullet says, so `gh pr merge --admin` skips both the queue and the code-owner approval, and only the gate still holds. Read alone, the bullet overstates what a queue bypass still enforces.",
+    "recommendation" : "Reword it, for example: 'This ruleset's bypass lifts only the queue. Together with the code-owner bypass, an admin can merge a pull request directly once the gate in main-required-checks.json passes on an up-to-date branch; GitHub records each bypass.' Also remove the queue bypass once a second code owner exists, as the next bullet already says for the review bypass.",
     "verification" : {
       "type" : "manual",
       "status" : "required"
     }
   } ],
-  "unverified_areas" : [ "Live GitHub ruleset settings, and whether they match .github/rulesets/*.json (no network access)", "GitHub enforcement of require_code_owner_review at required_approving_review_count 0 (accepted follow-up)", "Whether framework commit 49a3733 is still on the framework's main upstream: checked only against the local clone's origin/main ref", "I did not run ./mvnw verify myself (the author reports it passes); the file comparison against the framework at 49a3733 is from round 1, and the only change since then is guardrails.yaml", "Application code (src/main): unchanged by this diff and not reviewed" ],
+  "unverified_areas" : [ "Per-ruleset bypass semantics are from GitHub's documented ruleset layering and the author's observation (`gh pr merge --admin` refused while the queue rule sat in the no-bypass ruleset). I did not exercise them on GitHub, since I contacted no outside hosts.", "The live rulesets match these JSON files: I relied on the author's statement and could not verify it", "Whether GitHub's ruleset insights record every merge_queue bypass as the docs say", "Whether more than one person holds the admin role (who can use the bypass)", "The recorded .reviews/test-reviewer.json: I checked only that it changes nothing but the test review's own record" ],
   "decision" : "APPROVED",
   "binding" : {
-    "commit" : "7e376537a8e2a5b58228587bc8964aa24dffef67",
-    "base" : "034e94a4ae30699d78ee7207b0fef310dace5e5a",
-    "diff_fingerprint" : "sha256:cec8391bf91a581697e9066d0647fbb477c88dd52a2e9a134e8f599335935253",
-    "recorded_at" : "2026-12-11T03:25:29.293591Z"
+    "commit" : "a9593365fdba1e905320140a91a769f48f12e15b",
+    "base" : "e45ee86f422e19c064c39df65c79ef0ae74fa5e9",
+    "diff_fingerprint" : "sha256:dc23a7c91b747c9584ed686d5379efd5a348aa1941f1827449303c886cd31135",
+    "recorded_at" : "2026-12-11T04:04:38.275345Z"
   }
 }

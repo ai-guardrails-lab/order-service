@@ -1,14 +1,40 @@
 {
   "reviewer" : "test-reviewer",
   "status" : "completed",
-  "summary" : "Round 2 of order-service PR #2 (origin/main...7e37653). The only change since e23026e sets guardrails.yaml back to policy_mode: advisory, so the file now matches main and is no longer in the diff. My round-1 LOW finding (nothing pins enforce) no longer applies, and I am not asking for a replacement check: advisory or enforce is the user's choice, and a test that fixed either value would only make that choice harder to change. The harness tests should stay as they are now, independent of the mode. They set each mode themselves, and two of them check that the policy_mode line has the expected form. In round 1 I ran the five affected classes offline with guardrails.yaml set to exactly this advisory content: 115 tests, 0 failures, 2 skipped. The skips are the expected framework-only tests. So the tests prove the same behaviour in either mode, which is what a project needs if it switches later. Under the platform's base-registry rule, a later switch to enforce is itself judged by the base commit's registry, in an ordinary reviewed pull request. Everything else in the diff is unchanged since round 1, where I found no other problems: the pins match platform-commit, it is LF, and the project's ci.yml is checked by ciProblems.",
-  "findings" : [ ],
-  "unverified_areas" : [ "I did not re-run tests at 7e37653. I am relying on the round-1 offline run with this exact advisory guardrails.yaml (the mutant) and on the author's ./mvnw verify.", "I did not run the full ./mvnw verify myself.", "The framework-only weakening tests are skipped in this project by design. I rely on my earlier reviews of framework PRs #44-#46 for them.", "I did not check that the pinned framework commit 49a3733 matches the framework PRs I reviewed (I did not contact remote hosts).", "I did not review the docs/review-orchestration.md changes for accuracy." ],
+  "summary" : "Round 3 of order-service settings/merge-queue (origin/main...a959336). I parsed every ruleset file in a fresh clone (os3-copy3). main-required-checks.json is byte-identical to origin/main: deletion, non_fast_forward, pull_request, required_status_checks, and bypass_actors []. The new main-merge-queue.json holds only the merge_queue rule (SQUASH, ALLGREEN, timeout 75) and gives the RepositoryRole actor_id 5 (admin) a bypass in pull_request mode. main-code-owner-review.json keeps its admin pull-request bypass and count 1. Is the gate still unbypassable? Yes, as I understand GitHub's ruleset layering. When several rulesets target a branch, their rules are combined, and a bypass actor is exempt only from the rules of the ruleset that lists it. An admin who bypasses 'main: merge queue' (and 'main: code-owner review') is still bound by the required_status_checks rule in 'main: required CI checks', which has no bypass actors. So the Engineering Guardrails Gate must still pass on an up-to-date branch, and pull requests, deletion and force-push protection still hold. This rests on GitHub's documented behaviour, not on a live test (see unverified areas). The 'Changes must be made through the merge queue' refusal you saw also shows that rules are enforced per ruleset. docs/policy.md is accurate. The new bullet's 40-minute breakdown matches the workflows pinned at 49a3733. 'The gate in main-required-checks.json still has to pass' matches the layering. Changing 'the two rulesets' to 'the rulesets' keeps the POST loop correct for three files. One trade-off is not stated in the docs, though nothing in them says otherwise: an admin merge that bypasses the queue skips the merge_group re-test on top of main and relies only on the strict up-to-date gate. That remains a sound guarantee for a single maintainer. Nothing in this repository reads the ruleset files. The invariant this design depends on (the ruleset with required_status_checks has no bypass actors and is separate from the bypassable queue ruleset) is not checked by any test, and the generated review-orchestration.md still gives the old advice.",
+  "findings" : [ {
+    "policy_id" : "OTHER",
+    "severity" : "LOW",
+    "confidence" : "HIGH",
+    "file" : "docs/review-orchestration.md",
+    "line" : 240,
+    "category" : "STALE_DOCUMENTATION",
+    "description" : "The generated docs/review-orchestration.md still says 'Add a merge_queue rule to the ruleset, keep \"Engineering Guardrails Gate\" as the required check, and set check_response_timeout_minutes above the CI's longest run (the Java jobs allow up to 60 minutes)'. Following that advice reproduces the lock-out this round fixes: with merge_queue inside the no-bypass required-checks ruleset, a sole maintainer cannot merge a code-owned pull request (gh pr merge --admin is refused, and the queue waits for an approval the author cannot give). The 60 is also the framework's own CI limit, not this project's. Now docs/policy.md and review-orchestration.md disagree.",
+    "recommendation" : "Framework follow-up, since the file is generated: describe the separate 'merge queue' ruleset with an admin pull_request bypass, beside the no-bypass required-checks ruleset, and give the timeout reason as the longest merge_group run. Regenerate it into order-service with the next pin upgrade.",
+    "verification" : {
+      "type" : "manual",
+      "status" : "required"
+    }
+  }, {
+    "policy_id" : "OTHER",
+    "severity" : "LOW",
+    "confidence" : "MEDIUM",
+    "file" : ".github/rulesets/main-merge-queue.json",
+    "line" : 13,
+    "category" : "UNVALIDATED_CONFIGURATION",
+    "description" : "This design is safe only if the required_status_checks rule stays in a ruleset with no bypass actors, apart from any ruleset that admins may bypass. No test or rule checks the ruleset JSON. Suppose a later edit moves required_status_checks into main-merge-queue.json, or adds the admin bypass to main-required-checks.json, perhaps while chasing the same lock-out. The build stays green, yet admins could merge with the gate red. The JSON records the live state, so the live setting cannot be tested, but the recorded intent can.",
+    "recommendation" : "Follow-up (framework, generated into projects; extends the accepted round-1 follow-up on merge_queue). Add a check that every ruleset holding required_status_checks has empty bypass_actors and requires 'Engineering Guardrails Gate'. Also check that any ruleset with a merge_queue rule holds no required_status_checks or deletion/non_fast_forward rules, and that check_response_timeout_minutes exceeds the merge_group run. Separately, verify once live: as admin, try gh pr merge --admin on a pull request whose gate is red or pending, and expect a refusal.",
+    "verification" : {
+      "type" : "static-rule",
+      "status" : "required"
+    }
+  } ],
+  "unverified_areas" : [ "The GitHub behaviour this design depends on (a bypass exempts an actor only from the rulesets that list it, so the no-bypass required_status_checks still applies to an admin merge that bypasses the queue) comes from GitHub's documented ruleset layering. I did not test it live, since I contacted no outside hosts. A direct check: an admin gh pr merge --admin on a pull request whose gate is red should be refused.", "I did not compare the three JSON files with the live rulesets; the coordinator reports they match.", "I did not check that RepositoryRole actor_id 5 is the admin role in this repository, beyond its use in the existing code-owner ruleset.", "I did not observe how GitHub handles an admin bypass of the queue alongside strict up-to-date checks (whether the branch must be up to date with main when merged outside the queue).", "The follow-up accepted in round 1 (no check of the merge_queue rule or its timeout) is still open and is extended by the second finding." ],
   "decision" : "APPROVED",
   "binding" : {
-    "commit" : "7e376537a8e2a5b58228587bc8964aa24dffef67",
-    "base" : "034e94a4ae30699d78ee7207b0fef310dace5e5a",
-    "diff_fingerprint" : "sha256:cec8391bf91a581697e9066d0647fbb477c88dd52a2e9a134e8f599335935253",
-    "recorded_at" : "2026-12-11T03:25:29.965922Z"
+    "commit" : "a9593365fdba1e905320140a91a769f48f12e15b",
+    "base" : "e45ee86f422e19c064c39df65c79ef0ae74fa5e9",
+    "diff_fingerprint" : "sha256:dc23a7c91b747c9584ed686d5379efd5a348aa1941f1827449303c886cd31135",
+    "recorded_at" : "2026-12-11T04:04:37.643538Z"
   }
 }

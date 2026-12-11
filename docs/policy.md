@@ -78,7 +78,7 @@ Agents must not change the definition of success to achieve success. Gate config
 | Repository | `.github/CODEOWNERS` | Changes to gate files need code-owner review | Effective only with the branch-protection setting below |
 | Branch | Rulesets on `main` (`.github/rulesets/`) | Required checks, pull requests, code-owner review with stale approvals dismissed; no direct pushes, force pushes or deletion | A repository setting: apply it once per repository (below) |
 
-Apply the two rulesets in `.github/rulesets/` once per repository (GitHub CLI, admin rights):
+Apply the rulesets in `.github/rulesets/` once per repository (GitHub CLI, admin rights):
 
 ```sh
 for f in .github/rulesets/*.json; do gh api -X POST "repos/OWNER/REPO/rulesets" --input "$f"; done   # first time only
@@ -98,6 +98,7 @@ checks), then bring open pull requests up to date. In the other order the revert
 the gate it removes, and the ruleset allows no bypass.
 
 - `main-required-checks.json`: every change goes through a pull request; the Engineering Guardrails Gate must pass on an up-to-date branch; no force push or deletion. Nobody can bypass it, admins included.
+- `main-merge-queue.json`: pull requests merge through a merge queue (squash), which runs the gate again on each queued commit. Its check timeout, 75 minutes, leaves margin over the longest run the gate waits for there (about 40 minutes: the 30-minute Quality and CodeQL jobs, then the report and the gate; the review jobs do not run in the queue). Admins may bypass the queue, and only the queue: with a single maintainer, who cannot approve their own pull requests, a code-owned change could otherwise never enter it. The gate in `main-required-checks.json` still has to pass, and GitHub records each bypass.
 - `main-code-owner-review.json`: one code-owner approval, dismissed when new commits are pushed. Repository admins may bypass it, through a pull request only, because a sole maintainer cannot approve their own pull request. Remove the bypass once a second code owner exists.
 
 The required check name must match the gate job's name; `scripts/validate-configurations.py` (in the framework repository) checks it, and that the gate needs every other job.
