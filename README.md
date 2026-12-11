@@ -17,7 +17,7 @@ Start Claude Code, Codex or Copilot in this folder. They load `CLAUDE.md` / `AGE
 reviewer agents and the skills. For example: *"use implement-feature to add an endpoint that ..."*.
 
 - Skills: implement-feature, quality-gate, security-audit, performance-audit, database-change, production-readiness
-- Reviewers (read-only): security, performance, reliability, spring, architecture, test, operations, dependency
+- Reviewers (read-only): security, performance, reliability, spring, architecture, test, operations, dependency, code
 - Hooks: edits to quality-gate files ask for approval; edited Java files are formatted automatically
 
 ## Guardrails

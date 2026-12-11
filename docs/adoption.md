@@ -34,7 +34,7 @@ Choose with `scripts/new-java-project.sh ... --profile essential|standard|enterp
 | Profile | For | Adds | Required checks |
 |---|---|---|---|
 | **Essential** | New and small projects | Spotless, SpotBugs with FindSecBugs, PMD, JUnit with the JaCoCo coverage floor, CycloneDX SBOM, Maven Enforcer, Gitleaks; instructions, skills, hooks, agent-security settings, suppression registry | Quality gates, Secrets |
-| **Standard** | Production services | Error Prone, NullAway, ArchUnit, the eight read-only reviewer agents, the guardrail registry and its drift check, Trivy, CodeQL | + Vulnerable dependencies, CodeQL |
+| **Standard** | Production services | Error Prone, NullAway, ArchUnit, the nine read-only reviewer agents, the guardrail registry and its drift check, Trivy, CodeQL | + Vulnerable dependencies, CodeQL |
 | **Enterprise** | Critical systems | Mutation testing (PIT, `./mvnw verify -Pmutation`, floor 70%), risk-based review orchestration (required reviews bound to the exact diff) | + Review coverage |
 
 Supply-chain controls (pinned actions, checksum-verified tools, the Maven wrapper checksum, SBOM,
@@ -79,8 +79,8 @@ the ratchet.
 
 ## Existing project without the generator
 
-1. Merge the POM plugins, `.mvn/jvm.config` (needed by Error Prone), the PMD ruleset and the SpotBugs
-   filter into your build; keep your parent and dependency management.
+1. Merge the POM plugins, `.mvn/jvm.config` (needed by Error Prone), `.mvn/maven.config` (longer
+   retries when Maven Central rate-limits), the PMD ruleset and the SpotBugs filter into your build; keep your parent and dependency management.
 2. Copy the contract (`AGENTS.md`, `CLAUDE.md`), `docs/`, the assistant directories and hooks you
    want for your profile, `tools/baseline/` and the tests in `src/test/java/.../` that guard the
    configuration (`SuppressionRegistryTest`, `AgentSecurityPolicyTest`, `BaselineDebtTest`).

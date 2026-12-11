@@ -7,7 +7,7 @@ returned a valid review **of this exact change**.
 ```
 git diff (merge base..HEAD)
   -> risk classifier        tools/review/review.sh plan     (guardrails.yaml: review.triggers)
-  -> reviewer agents        security, performance, spring, reliability, architecture, test, operations, dependency
+  -> reviewer agents        security, performance, spring, reliability, architecture, test, operations, dependency, code (every src/main change)
   -> recorder               tools/review/review.sh record   (schema check, binding to the diff)
   -> aggregator and gate    tools/review/review.sh gate     (CI check "Review coverage")
   -> decision               accept | changes required | escalate to a human
@@ -35,7 +35,7 @@ offset setting outranks 3,000 lines of documentation.
 | Tier | When | Route (`review.tiers`) |
 |---|---|---|
 | `very_low` | Every changed file is on `very_low_paths` (Markdown, images, `LICENSE`) and none is under `src/main/` (a Markdown template there is code). The large-change rule still applies | Checks only; eligible for auto-merge |
-| `low` | Anything else no trigger matches, including test-only changes, an empty diff, and a file outside this project in a monorepo. **An unknown change gets a human** | 1 approval |
+| `low` | Anything else no trigger matches, including test-only changes, an empty diff, and a file outside this project in a monorepo. **An unknown change gets a human** | 1 approval; `code-reviewer` when it touches `src/main/` |
 | `medium` | A medium trigger: persistence, concurrency, public API, dependencies, operations, the delivery pipeline (`.github/workflows/` and `.github/actions/`: operations and security), untrusted input (deserialization, XML parsers, outbound HTTP, file paths, processes, SQL built from strings), resilience (retries, timeouts, exception handling, opened streams) or Spring proxies (`@Async`, caching, `@Transactional`, event listeners) | 1 approval (plus the area's AI reviewers) |
 | `high` | A high trigger (authentication, authorization, messaging such as `enable-auto-commit`), more than `large_change_lines`, or a `high_risk_paths` entry | 1 approval by a maintainer; test-reviewer |
 | `critical` | A critical trigger (irreversible data operations such as `DROP COLUMN`, financial calculations such as `RoundingMode`), or a change to a gate | 2 approvals, one by a maintainer; a design proposal; test-reviewer |
@@ -131,6 +131,17 @@ The pull request fails unless:
    evidence that did not hold. Run locally without `--evidence-dir`, the gate runs the tests itself;
 5. every `policy_id` exists in `guardrails.yaml` (or is `OTHER`);
 6. no reviewer decided `ESCALATE`, unless a maintainer approved that escalation for this diff.
+7. no quality floor in `guardrails.yaml` (`quality.coverage.line`, `quality.coverage.branch`,
+   `quality.mutation`, `quality.spotbugs.threshold`, `quality.spotbugs.effort`) is lower than at the
+   merge base, unless a maintainer approved lowering that floor for this diff
+   (`/approve-review sha256:<diff fingerprint> floor quality.coverage.branch`). `GuardrailsRegistryTest`
+   keeps `pom.xml` equal to the registry, so a change that lowers a floor in both files passes every
+   test; this rule holds whatever the reviews decide. A floor removed from the registry counts as
+   lowered, and a floor the base did not have is new, while a base value the check cannot read
+   fails closed. The rule holds only where the gate's own code comes from outside the pull request:
+   in a platform-mode project, which runs the framework's harness at the pinned commit. In this
+   repository and in a project that keeps its own copy of the harness, a pull request could also
+   edit the check under `src/test/`; there, code-owner review of those files is the barrier.
 
 ### Maintainer approval
 
@@ -178,11 +189,12 @@ against the pull request, reading its reviews and description **when the job run
    (objective, scope, architecture, data, failure handling, compatibility, testing, rollback,
    rollout). The check proves a proposal exists at merge time; reviewing it before implementation
    starts is a process the check cannot see.
-4. **Auto-merge** (very low): no human approval. The author turns on GitHub's auto-merge when
-   opening the pull request (`gh pr merge --auto --squash`), and GitHub merges it once the required
-   check passes. The tier decides whether it may merge; nothing here holds a write token. Turned on
-   for a higher tier, auto-merge simply waits for the approvals that tier needs (see
-   [Enforcing the route](#enforcing-the-route)).
+4. **Auto-merge** (very low): the policy asks for no approval. The author turns on GitHub's
+   auto-merge when opening the pull request (`gh pr merge --auto --squash`), and GitHub merges it
+   once the required check passes and the ruleset's one approval is in (the count stays at 1; see
+   [Enforcing the route](#enforcing-the-route)). The tier decides whether it may merge; nothing
+   here holds a write token. Turned on for a higher tier, auto-merge simply waits for the approvals
+   that tier needs.
 
 `review.policy_mode` is `advisory` or `enforce`. In advisory mode the job reports what is missing and
 passes: that is how a team starts (measure, then enforce), and how this repository runs, since a sole
@@ -221,26 +233,33 @@ closed:
   If a push and a review arrive together, the gate can show cancelled for the newest commit; it
   fails closed, and re-running the checks clears it.
 
-With enforce on, the tier replaces the ruleset's fixed approval count. Set the code-owner ruleset to
-`required_approving_review_count: 0` and keep `require_code_owner_review: true`: a change to a
-code-owned path (the gates, CI, the policy) still needs an owner, and every other change needs what
-its tier says, from none (very low) to two with a maintainer and a design proposal (critical).
-Everything rests on GitHub requiring a code owner's approval when the count is 0: before relying
-on it, open a pull request that touches a code-owned path and check that it stays blocked until an
-owner approves. If it does not, keep the count at 1.
-Leave the count at 1 while the policy is advisory. A project without platform mode keeps the
-earlier gap (its harness and registry come from the pull request), so keep advisory mode or the
-count there.
+With enforce on, the tier decides what a pull request needs on top of the ruleset; it does not
+replace the ruleset's approval count. Keep the code-owner ruleset at
+`required_approving_review_count: 1` with `require_code_owner_review: true`. GitHub enforces
+code-owner review only while the count is at least 1: in a test on a platform-mode project (December 2026), a
+pull request that changed a code-owned path showed review required at count 1, no review required at
+count 0, and review required again at count 1. At count 0, a change to the gates, CI or the policy
+would merge without an owner. The cost: every pull request, very low included, needs one approval
+before auto-merge or the merge queue can take it, so a very-low pull request merges on green checks
+only once someone other than its author has approved it. A project without platform mode keeps the
+earlier gap (its harness and registry come from the pull request), so keep advisory mode there.
 
 **Merge queue.** `ci.yml` also runs on `merge_group`, so the gate reports on the queue's commit:
 each pull request is tested on top of `main` and the pull requests ahead of it before it lands. The
 review jobs do not run there (no review event to judge); the route was enforced on the pull request
 itself, at its head commit. A request for changes after a pull request joined the queue fails its
-own check, but whether that removes it from the queue is GitHub's behaviour, so the window between
-queueing and merging is open until verified. Add a `merge_queue` rule to the ruleset, keep
-"Engineering Guardrails Gate" as the required check, and set `check_response_timeout_minutes` above
-the CI's longest run (the Java jobs allow up to 60 minutes): a slower run drops the pull request
-from the queue. Each queue entry runs the whole CI again.
+own check, but whether that removes it from the queue is GitHub's behaviour and is not verified: the
+test needs a reviewer other than the author. Until it is, treat the window between queueing and
+merging as open. Put the `merge_queue` rule in a ruleset of its own, not in the one that requires
+the gate: with the queue in a ruleset nobody may bypass, a sole maintainer cannot merge a code-owned
+change at all (the queue waits for the code-owner approval they cannot give themselves, and an admin
+merge is refused with "Changes must be made through the merge queue"). Give the queue ruleset an
+admin bypass for pull requests if the team has a single maintainer, and leave the gate's ruleset with
+no bypass: a bypass lifts only the ruleset that lists it, so an admin merge still needs a green gate
+on an up-to-date branch and skips only the queue's second run. Keep "Engineering Guardrails Gate" as
+the required check, and set `check_response_timeout_minutes` above
+the longest `timeout-minutes` of a job the gate waits for (the framework's jobs allow from 30 to 60
+minutes, so a value above 60 covers them all). A slower run drops the pull request from the queue. Each queue entry runs the whole CI again.
 
 ## Independent AI review
 

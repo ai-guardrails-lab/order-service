@@ -1,27 +1,14 @@
 {
   "reviewer" : "test-reviewer",
   "status" : "completed",
-  "summary" : "Round 2 of order-service feat/discounted-total (origin/main...32b418f), in a fresh clone (sc2-copy2) on feat/discounted-total. I re-ran all seven round-1 survivors, plus four new mutants, against PriceServiceTest and PriceControllerTest (./mvnw -o, jacoco skipped). The baseline passes. All seven round-1 survivors now fail the tests: rounding half up (Math.round), half to even (Math.rint), double arithmetic, plain * instead of Math.multiplyExact, @Positive on discountPercent, @Positive on unitPriceCents, and no @Max on unitPriceCents. Three of the new mutants fail too: @Positive on quantity, and MAX_DISCOUNT_PERCENT set to 99 or 101. The property test matchesExactDecimalArithmeticForEveryPercent is sound. It compares against BigDecimal with RoundingMode.DOWN, an oracle independent of the code under test, over every percent 0-100 and subtotals at the rounding edges up to 1e12, the API maximum. Its percent loop uses MAX_DISCOUNT_PERCENT, but the fixed 100 cases elsewhere catch a changed constant. No test was weakened; the fix only adds tests and shares the bound. One new mutant survives: per-item rounding, below.",
-  "findings" : [ {
-    "policy_id" : "OTHER",
-    "severity" : "LOW",
-    "confidence" : "HIGH",
-    "file" : "src/test/java/com/acme/orderservice/service/PriceServiceTest.java",
-    "line" : 73,
-    "category" : "SURVIVING_MUTANT",
-    "description" : "Rounding the discount per unit instead of on the subtotal, discount = (unitPriceCents * pct / 100) * quantity, passes every test (I ran it). Every exact rounding case and the property test call total with quantity 1. The only quantity > 1 cases (total(150, 3, 10), a 0% discount, and 100%) have no fraction per unit. For total(335, 3, 10) the documented rule (the subtotal less a whole-percent discount, rounded down) gives 1005 - 100 = 905, but per-unit rounding gives 1005 - 99 = 906. A line-item refactor could make that change unnoticed. It errs towards the business, never below the exact amount, so it does not break the 'never charged less' guarantee, but it does break the stated definition.",
-    "recommendation" : "In matchesExactDecimalArithmeticForEveryPercent, also vary quantity: compute the expected value from subtotal = price * quantity with price and quantity pairs such as (335, 3) and (333, 7). Or add assertEquals(905L, service.total(335L, 3, 10)).",
-    "verification" : {
-      "type" : "unit-test",
-      "status" : "required"
-    }
-  } ],
-  "unverified_areas" : [ "I did not run the full ./mvnw verify (coverage gates, mutation profile, other suites); the author reports it passes.", "I did not review the .reviews/ files recorded in 25cc223; they are review records, not code under test.", "Whether the 'quote calculator' Javadoc is enough of a control for a caller-chosen discount is a security and architecture question, not a test one. I did not judge it here.", "The problem-detail bodies (field names, messages) for invalid inputs are still asserted only by status and content type." ],
+  "summary" : "Round 1 of order-service upgrade/platform-b763631 (origin/main...e0d857b), in a fresh clone (up4-copy). No project test was removed or weakened. PriceControllerTest and PriceServiceTest are not in the diff, and the quality floors in pom.xml and guardrails.yaml are unchanged. pom.xml only adds the PMD outputFormat xdoc; guardrails.yaml only adds code-reviewer and the production_code trigger. The lines removed from test files are exactly the framework updates I reviewed in feat/code-reviewer, now under com.acme.orderservice: the old reviewer sets, plainCodeIsStillLowWithNoReviewer becoming plainCodeIsStillLowWithOnlyTheGeneralReviewer, the fake model's spring-or-reliability guess, and sent-count 2 becoming 3. Every one is replaced by the stricter version. The pins move consistently: the five uses: lines in ci.yml, the two in scheduled-scans.yml, and platform-commit all point to b7636315825b61ea8221fd8e3e68f020873bce8d (PlatformCallerTest passes). Offline, ./mvnw -o -B verify passes: 397 tests, 0 failures, 22 skipped, 'All coverage checks have been met', BUILD SUCCESS. The framework tests run here, not skipped: aLoweredQualityFloorBlocksUntilAMaintainerApprovesIt passes in both variants (root and subdirectory temporary repos); so do productionCodeInAnyModuleGetsTheGeneralReviewer, plainCodeIsStillLowWithOnlyTheGeneralReviewer, IndependentReviewTest's aReviewerThePullRequestAddsIsNotRequestedYet, GuardrailsRegistryTest's rateLimitedDownloadsAreRetriedAndPmdNeedsNoSiteDescriptor (the reference-POM part skipped as designed), and QualityFloorsTest (7). The project's own tests pass: PriceControllerTest 20, PriceServiceTest 12. The 22 skips are the framework-only cases: 2 PlatformCallerTest, 18 ReviewerRecallTest, RoutingEvaluationTest#recordedResultsAreCurrent and BaselineDebtTest#recordedDebtNeverGrowsAndReductionsAreLockedIn. That is the same count as my earlier runs on this project (22 of 367 in PR #2 and the coverage review).",
+  "findings" : [ ],
+  "unverified_areas" : [ "I did not list origin/main's skipped tests one by one. That the 22 skips are the same set as before rests on the matching count and on their being framework-only.", "I did not re-run framework mutants in this project. The tests are package-renamed copies of framework tests I reviewed (feat/floor-only-rises, fix/maven-429, feat/code-reviewer), and the round-2 LOWs of those reviews carry over.", "I did not check that the framework commit b7636315825b61ea8221fd8e3e68f020873bce8d is the merge of those PRs; I contacted no host.", "I did not review the docs changes (adoption.md, review-orchestration.md, README) for accuracy beyond the policy.md sentence about floors." ],
   "decision" : "APPROVED",
   "binding" : {
-    "commit" : "32b418fafa8aee3bc6db6e9720db05519a840784",
-    "base" : "df36dfd11a71e9d6f2f9ff0840cae3b52639e029",
-    "diff_fingerprint" : "sha256:91684401bbc0e7bd80a4c6bc4f4d5ae920d005f1862ab1ba74df7c805874faa4",
-    "recorded_at" : "2026-12-11T05:21:30.172374Z"
+    "commit" : "e0d857b750dfcfee8f680c00379c6b287bce7385",
+    "base" : "0f85bc570a434c1f6b50ce030961880bbbadaa26",
+    "diff_fingerprint" : "sha256:433ff30464ea66774fe3507380dd0883cccde5f7f49b36cd2416571f4a3cb776",
+    "recorded_at" : "2026-12-11T18:05:52.202835Z"
   }
 }
