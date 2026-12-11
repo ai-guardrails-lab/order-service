@@ -1,0 +1,14 @@
+{
+  "reviewer" : "test-reviewer",
+  "status" : "completed",
+  "summary" : "Round 2 of order-service PR #2 (origin/main...7e37653). The only change since e23026e sets guardrails.yaml back to policy_mode: advisory, so the file now matches main and is no longer in the diff. My round-1 LOW finding (nothing pins enforce) no longer applies, and I am not asking for a replacement check: advisory or enforce is the user's choice, and a test that fixed either value would only make that choice harder to change. The harness tests should stay as they are now, independent of the mode. They set each mode themselves, and two of them check that the policy_mode line has the expected form. In round 1 I ran the five affected classes offline with guardrails.yaml set to exactly this advisory content: 115 tests, 0 failures, 2 skipped. The skips are the expected framework-only tests. So the tests prove the same behaviour in either mode, which is what a project needs if it switches later. Under the platform's base-registry rule, a later switch to enforce is itself judged by the base commit's registry, in an ordinary reviewed pull request. Everything else in the diff is unchanged since round 1, where I found no other problems: the pins match platform-commit, it is LF, and the project's ci.yml is checked by ciProblems.",
+  "findings" : [ ],
+  "unverified_areas" : [ "I did not re-run tests at 7e37653. I am relying on the round-1 offline run with this exact advisory guardrails.yaml (the mutant) and on the author's ./mvnw verify.", "I did not run the full ./mvnw verify myself.", "The framework-only weakening tests are skipped in this project by design. I rely on my earlier reviews of framework PRs #44-#46 for them.", "I did not check that the pinned framework commit 49a3733 matches the framework PRs I reviewed (I did not contact remote hosts).", "I did not review the docs/review-orchestration.md changes for accuracy." ],
+  "decision" : "APPROVED",
+  "binding" : {
+    "commit" : "7e376537a8e2a5b58228587bc8964aa24dffef67",
+    "base" : "034e94a4ae30699d78ee7207b0fef310dace5e5a",
+    "diff_fingerprint" : "sha256:cec8391bf91a581697e9066d0647fbb477c88dd52a2e9a134e8f599335935253",
+    "recorded_at" : "2026-12-11T03:25:29.965922Z"
+  }
+}

@@ -11,7 +11,7 @@ jobs:
   security:
     name: Security
     if: github.event.schedule == '17 4 * * *'
-    uses: udayabaski/ai-engineering-guardrails/.github/workflows/security.yml@fe34ee81a47106182ed30be70f1aeeb8be2b5537
+    uses: udayabaski/ai-engineering-guardrails/.github/workflows/security.yml@49a3733ea79489b4d4857e7c3a16e8963c45e183
     permissions:
       contents: read
       security-events: write
@@ -22,7 +22,7 @@ jobs:
   codeql:
     name: CodeQL
     if: github.event.schedule == '23 5 * * 1'
-    uses: udayabaski/ai-engineering-guardrails/.github/workflows/codeql.yml@fe34ee81a47106182ed30be70f1aeeb8be2b5537
+    uses: udayabaski/ai-engineering-guardrails/.github/workflows/codeql.yml@49a3733ea79489b4d4857e7c3a16e8963c45e183
     permissions:
       contents: read
       security-events: write
