@@ -1,14 +1,14 @@
 {
   "reviewer" : "test-reviewer",
   "status" : "completed",
-  "summary" : "Round 2 of order-service PR #2 (origin/main...7e37653). The only change since e23026e sets guardrails.yaml back to policy_mode: advisory, so the file now matches main and is no longer in the diff. My round-1 LOW finding (nothing pins enforce) no longer applies, and I am not asking for a replacement check: advisory or enforce is the user's choice, and a test that fixed either value would only make that choice harder to change. The harness tests should stay as they are now, independent of the mode. They set each mode themselves, and two of them check that the policy_mode line has the expected form. In round 1 I ran the five affected classes offline with guardrails.yaml set to exactly this advisory content: 115 tests, 0 failures, 2 skipped. The skips are the expected framework-only tests. So the tests prove the same behaviour in either mode, which is what a project needs if it switches later. Under the platform's base-registry rule, a later switch to enforce is itself judged by the base commit's registry, in an ordinary reviewed pull request. Everything else in the diff is unchanged since round 1, where I found no other problems: the pins match platform-commit, it is LF, and the project's ci.yml is checked by ciProblems.",
+  "summary" : "Round 2 of order-service settings/merge-queue (origin/main...7c53f0d). The only change since 067adb6 is the docs/policy.md sentence. It now says the 75-minute check timeout leaves margin over the longest run the gate waits for in the queue: about 40 minutes, made of the 30-minute Quality and CodeQL jobs, then the report and the gate, with the review jobs not running in the queue. This matches the round-1 trace of the workflows pinned at 49a3733. Quality verify is 30 minutes and CodeQL analyze is 30, and they run in parallel with Security (10 and 15). Report is 5 and the gate is 5. Every review.yml job is limited to pull_request and pull_request_review. So 30 + 5 + 5 = 40, and my round-1 LOW docs finding is fixed. The other round-1 LOW (nothing in the build guards check_response_timeout_minutes or the merge_queue rule) stays an accepted framework follow-up, so it is not repeated here. The ruleset JSON has not changed since round 1, where it parsed as valid in a fresh clone.",
   "findings" : [ ],
-  "unverified_areas" : [ "I did not re-run tests at 7e37653. I am relying on the round-1 offline run with this exact advisory guardrails.yaml (the mutant) and on the author's ./mvnw verify.", "I did not run the full ./mvnw verify myself.", "The framework-only weakening tests are skipped in this project by design. I rely on my earlier reviews of framework PRs #44-#46 for them.", "I did not check that the pinned framework commit 49a3733 matches the framework PRs I reviewed (I did not contact remote hosts).", "I did not review the docs/review-orchestration.md changes for accuracy." ],
+  "unverified_areas" : [ "The '~40 minutes' figure adds up job limits and excludes runner queueing time, which I did not measure.", "I could not check the live ruleset or auto-merge setting against the JSON; I did not contact GitHub.", "I did not run a real merge_group run. The gate's handling of a fully skipped Review call comes from reading the jq filter (success and skipped both pass), not from a run.", "The follow-up accepted in round 1 is still open: no check in this repository or the framework validates the merge_queue rule or its timeout." ],
   "decision" : "APPROVED",
   "binding" : {
-    "commit" : "7e376537a8e2a5b58228587bc8964aa24dffef67",
-    "base" : "034e94a4ae30699d78ee7207b0fef310dace5e5a",
-    "diff_fingerprint" : "sha256:cec8391bf91a581697e9066d0647fbb477c88dd52a2e9a134e8f599335935253",
-    "recorded_at" : "2026-12-11T03:25:29.965922Z"
+    "commit" : "7c53f0dbfef333c62940720eee96eb65f71b59dc",
+    "base" : "e45ee86f422e19c064c39df65c79ef0ae74fa5e9",
+    "diff_fingerprint" : "sha256:ce596510c412f334d9af34ae57a99f0e3a74a9f50cc62d3e50f2c76a97b0f517",
+    "recorded_at" : "2026-12-11T03:40:08.613914Z"
   }
 }
