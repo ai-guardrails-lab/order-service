@@ -27,5 +27,3 @@ reviewer agents and the skills. For example: *"use implement-feature to add an e
 The sample price endpoint (`api/PriceController`, `service/PriceService`) shows the expected
 patterns. Replace it with your own code; keep at least one controller and service so the
 architecture rules and the coverage gate have code to check.
-
-<!-- count-0 verification: unowned path -->
