@@ -1,0 +1,27 @@
+{
+  "reviewer" : "security-reviewer",
+  "status" : "completed",
+  "summary" : "Round 2 of order-service PR #2 (origin/main...7e37653). The only change since e23026e is 7e37653, which sets policy_mode back to advisory. guardrails.yaml is now identical to origin/main and drops out of the diff, which has 14 files. That closes the MEDIUM governance-lockout finding: with advisory mode the Risk policy reports and passes, so the required-checks ruleset cannot leave a single-maintainer repository unable to merge. The rest of the diff is unchanged from round 1. It matches the framework at 49a3733 after the generator's renames and edits, every pin and platform-commit name 49a3733ea79489b4d4857e7c3a16e8963c45e183, and the workflow, harness and fetch-maven.sh changes are the ones approved in framework PRs #44 to #46. The ruleset files keep required_approving_review_count 1 with code-owner review. The LOW about the approval count stays as the accepted follow-up. It matters only if the count is lowered to 0 together with enforce.",
+  "findings" : [ {
+    "policy_id" : "OTHER",
+    "severity" : "LOW",
+    "confidence" : "LOW",
+    "file" : ".github/rulesets/main-code-owner-review.json",
+    "line" : 24,
+    "category" : "BRANCH_PROTECTION",
+    "description" : "Accepted follow-up, unchanged. The ruleset file keeps required_approving_review_count: 1, which is safe. The shipped docs suggest count 0 for an enforcing project. If the live ruleset were set to 0 before verifying that GitHub still requires a code owner at 0, a code-owned change (ci.yml, src/test) could merge with no human, and the live settings could stop matching this file.",
+    "recommendation" : "Change the count only together with the live ruleset, after a verification PR shows that a code-owned change stays blocked at count 0, and record the result.",
+    "verification" : {
+      "type" : "manual",
+      "status" : "required"
+    }
+  } ],
+  "unverified_areas" : [ "Live GitHub ruleset settings, and whether they match .github/rulesets/*.json (no network access)", "GitHub enforcement of require_code_owner_review at required_approving_review_count 0 (accepted follow-up)", "Whether framework commit 49a3733 is still on the framework's main upstream: checked only against the local clone's origin/main ref", "I did not run ./mvnw verify myself (the author reports it passes); the file comparison against the framework at 49a3733 is from round 1, and the only change since then is guardrails.yaml", "Application code (src/main): unchanged by this diff and not reviewed" ],
+  "decision" : "APPROVED",
+  "binding" : {
+    "commit" : "7e376537a8e2a5b58228587bc8964aa24dffef67",
+    "base" : "034e94a4ae30699d78ee7207b0fef310dace5e5a",
+    "diff_fingerprint" : "sha256:cec8391bf91a581697e9066d0647fbb477c88dd52a2e9a134e8f599335935253",
+    "recorded_at" : "2026-12-11T03:25:29.293591Z"
+  }
+}
