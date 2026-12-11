@@ -34,4 +34,30 @@ class PriceServiceTest {
   void rejectsOverflow() {
     assertThrows(ArithmeticException.class, () -> service.subtotal(Long.MAX_VALUE, 2));
   }
+
+  @Test
+  void appliesDiscount() {
+    assertEquals(450L, service.total(150L, 3, 0));
+    assertEquals(405L, service.total(150L, 3, 10));
+    assertEquals(0L, service.total(150L, 3, 100));
+  }
+
+  /** 333 cents less 10% is 299.7: the 33.3-cent discount rounds down, so the total rounds up. */
+  @Test
+  void roundsTheDiscountDown() {
+    assertEquals(300L, service.total(333L, 1, 10));
+  }
+
+  @Test
+  void rejectsDiscountOutsideZeroToHundred() {
+    assertThrows(IllegalArgumentException.class, () -> service.total(200L, 3, -1));
+    assertThrows(IllegalArgumentException.class, () -> service.total(200L, 3, 101));
+  }
+
+  @Test
+  void totalRejectsInvalidPriceAndQuantityLikeSubtotal() {
+    assertThrows(IllegalArgumentException.class, () -> service.total(-1L, 3, 10));
+    assertThrows(IllegalArgumentException.class, () -> service.total(200L, -1, 10));
+    assertThrows(ArithmeticException.class, () -> service.total(Long.MAX_VALUE, 2, 10));
+  }
 }

@@ -18,4 +18,10 @@ public class PriceController {
   public long subtotal(@Valid @ModelAttribute SubtotalRequest request) {
     return priceService.subtotal(request.unitPriceCents(), request.quantity());
   }
+
+  @GetMapping("/total")
+  public long total(@Valid @ModelAttribute TotalRequest request) {
+    return priceService.total(
+        request.unitPriceCents(), request.quantity(), request.discountPercent());
+  }
 }
