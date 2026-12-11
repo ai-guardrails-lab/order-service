@@ -1,66 +1,27 @@
 {
   "reviewer" : "test-reviewer",
   "status" : "completed",
-  "summary" : "Round 1 of order-service feat/discounted-total (origin/main...b36a45d): GET /total, TotalRequest, and PriceService.total, which rounds the discount down to the cent. I ran 10 mutants in a fresh clone (sc2-copy) against PriceServiceTest and PriceControllerTest (./mvnw -o); the baseline passes. Three mutants fail the tests: removing @NotNull or @Max(100) on discountPercent, and removing the service's > 100 check. Seven survive. Four change the arithmetic: round half up (Math.round), round half to even (Math.rint), double arithmetic, and plain * instead of Math.multiplyExact. Three weaken validation: @Positive instead of @PositiveOrZero on discountPercent, @Positive on unitPriceCents, and no @Max on unitPriceCents for /total. The rounding guarantee the change documents ('rounded down to the cent, so the customer is never charged less') is pinned by one case, 333 at 10% = 33.3 cents, whose fraction is below one half, so any rounding to nearest also gives 300. No existing test was changed or weakened; the diff only adds tests. Assertions are exact values and problem-detail status and content type, which is good, and the invalid-input cases cover missing, negative, too large, non-numeric and the shared quantity bound.",
+  "summary" : "Round 2 of order-service feat/discounted-total (origin/main...32b418f), in a fresh clone (sc2-copy2) on feat/discounted-total. I re-ran all seven round-1 survivors, plus four new mutants, against PriceServiceTest and PriceControllerTest (./mvnw -o, jacoco skipped). The baseline passes. All seven round-1 survivors now fail the tests: rounding half up (Math.round), half to even (Math.rint), double arithmetic, plain * instead of Math.multiplyExact, @Positive on discountPercent, @Positive on unitPriceCents, and no @Max on unitPriceCents. Three of the new mutants fail too: @Positive on quantity, and MAX_DISCOUNT_PERCENT set to 99 or 101. The property test matchesExactDecimalArithmeticForEveryPercent is sound. It compares against BigDecimal with RoundingMode.DOWN, an oracle independent of the code under test, over every percent 0-100 and subtotals at the rounding edges up to 1e12, the API maximum. Its percent loop uses MAX_DISCOUNT_PERCENT, but the fixed 100 cases elsewhere catch a changed constant. No test was weakened; the fix only adds tests and shares the bound. One new mutant survives: per-item rounding, below.",
   "findings" : [ {
     "policy_id" : "OTHER",
-    "severity" : "MEDIUM",
+    "severity" : "LOW",
     "confidence" : "HIGH",
     "file" : "src/test/java/com/acme/orderservice/service/PriceServiceTest.java",
-    "line" : 46,
-    "category" : "SURVIVING_MUTANT_MONEY_ROUNDING",
-    "description" : "Mutants that change discount rounding pass every test: Math.round(subtotal * pct / 100.0) (half up), Math.rint (half to even), and (long)(subtotal * (pct / 100.0)) (double arithmetic). The only rounding case is total(333, 1, 10), a 33.3-cent discount, which every one of these turns into 300. Inputs they get wrong: total(335, 1, 10), where the exact discount is 33.5 and the correct total is 302, but half up gives 301; and total(100, 1, 29), where 100 * 0.29 is 28.999999999999996 in double, so the double mutant discounts 28 cents and charges 72 instead of 71. A later 'simplification' to Math.round or double arithmetic would therefore charge customers a cent less (or more) and still pass the build, breaking the documented guarantee.",
-    "recommendation" : "Add rounding cases with a fraction of exactly one half and above one half, e.g. total(335, 1, 10) == 302 and total(339, 1, 10) == 306 (discount 33.9 rounds down to 33). Add a percent that double arithmetic gets wrong, e.g. total(100, 1, 29) == 71. Better still, add a property test over a grid of prices, quantities and every percent 0-100, asserting total == subtotal - floor(subtotal * pct / 100) computed with BigInteger or BigDecimal RoundingMode.DOWN, and 0 <= total <= subtotal.",
-    "verification" : {
-      "type" : "unit-test",
-      "status" : "required"
-    }
-  }, {
-    "policy_id" : "OTHER",
-    "severity" : "LOW",
-    "confidence" : "HIGH",
-    "file" : "src/test/java/com/acme/orderservice/api/PriceControllerTest.java",
-    "line" : 70,
-    "category" : "MISSING_BOUNDARY_CASE",
-    "description" : "The lower bounds that /total accepts are untested at the HTTP layer. Replacing @PositiveOrZero with @Positive on discountPercent or on unitPriceCents in TotalRequest passes every test (I ran both mutants). Under such a change, a request with discountPercent=0 (no discount, which is likely the most common call) or a free item (unitPriceCents=0) would get 400 instead of a total. totalAcceptsUpperBounds only covers the upper edge, and the service test for discount 0 does not reach the bean validation.",
-    "recommendation" : "Add a controller test for the lower bounds, e.g. /total?unitPriceCents=0&quantity=0&discountPercent=0 returning \"0\", and /total?unitPriceCents=200&quantity=3&discountPercent=0 returning \"600\".",
-    "verification" : {
-      "type" : "unit-test",
-      "status" : "required"
-    }
-  }, {
-    "policy_id" : "OTHER",
-    "severity" : "LOW",
-    "confidence" : "HIGH",
-    "file" : "src/test/java/com/acme/orderservice/api/PriceControllerTest.java",
-    "line" : 82,
-    "category" : "MISSING_BOUNDARY_CASE",
-    "description" : "Removing @Max(SubtotalRequest.MAX_UNIT_PRICE_CENTS) from TotalRequest.unitPriceCents passes every test (I ran it). The invalid-input list tests quantity=10001 but has no unitPriceCents above 100000000. Without that bound, /total accepts prices /subtotal refuses. The TotalRequest Javadoc says the two endpoints share the same bounds, but no test checks it.",
-    "recommendation" : "Add \"unitPriceCents=100000001&quantity=3&discountPercent=10\" to totalRejectsInvalidInputWithProblemDetail.",
-    "verification" : {
-      "type" : "unit-test",
-      "status" : "required"
-    }
-  }, {
-    "policy_id" : "OTHER",
-    "severity" : "LOW",
-    "confidence" : "MEDIUM",
-    "file" : "src/main/java/com/acme/orderservice/service/PriceService.java",
-    "line" : 24,
-    "category" : "UNTESTED_OVERFLOW_GUARD",
-    "description" : "Replacing Math.multiplyExact(subtotal, discountPercent) with subtotal * discountPercent passes every test. Through the API this cannot happen (the bounds cap subtotal * 100 at 1e14), but PriceService.total is a public method with no upper bounds of its own. For example, total(Long.MAX_VALUE / 50, 1, 100) is caught by multiplyExact as an ArithmeticException, but with plain * it silently overflows and returns a wrong total. The overflow test in the diff (total(Long.MAX_VALUE, 2, 10)) only reaches subtotal's existing guard.",
-    "recommendation" : "Add assertThrows(ArithmeticException.class, () -> service.total(Long.MAX_VALUE / 50, 1, 100)), or document and test that callers must stay within the API bounds.",
+    "line" : 73,
+    "category" : "SURVIVING_MUTANT",
+    "description" : "Rounding the discount per unit instead of on the subtotal, discount = (unitPriceCents * pct / 100) * quantity, passes every test (I ran it). Every exact rounding case and the property test call total with quantity 1. The only quantity > 1 cases (total(150, 3, 10), a 0% discount, and 100%) have no fraction per unit. For total(335, 3, 10) the documented rule (the subtotal less a whole-percent discount, rounded down) gives 1005 - 100 = 905, but per-unit rounding gives 1005 - 99 = 906. A line-item refactor could make that change unnoticed. It errs towards the business, never below the exact amount, so it does not break the 'never charged less' guarantee, but it does break the stated definition.",
+    "recommendation" : "In matchesExactDecimalArithmeticForEveryPercent, also vary quantity: compute the expected value from subtotal = price * quantity with price and quantity pairs such as (335, 3) and (333, 7). Or add assertEquals(905L, service.total(335L, 3, 10)).",
     "verification" : {
       "type" : "unit-test",
       "status" : "required"
     }
   } ],
-  "unverified_areas" : [ "I did not run the full ./mvnw verify (coverage gates, mutation profile, other suites); the author reports it passes. I ran PriceServiceTest and PriceControllerTest offline with jacoco skipped.", "I did not check the OpenAPI or other public API documentation of /total, if any exists, against the behaviour.", "I did not check the exact problem-detail body for each invalid input (field name, message); the tests assert only status and content type.", "The specific wrong outputs for the surviving rounding mutants (301 for total(335, 1, 10) under half-up, 72 for total(100, 1, 29) under double arithmetic) come from arithmetic, not from running those inputs." ],
-  "decision" : "CHANGES_REQUIRED",
+  "unverified_areas" : [ "I did not run the full ./mvnw verify (coverage gates, mutation profile, other suites); the author reports it passes.", "I did not review the .reviews/ files recorded in 25cc223; they are review records, not code under test.", "Whether the 'quote calculator' Javadoc is enough of a control for a caller-chosen discount is a security and architecture question, not a test one. I did not judge it here.", "The problem-detail bodies (field names, messages) for invalid inputs are still asserted only by status and content type." ],
+  "decision" : "APPROVED",
   "binding" : {
-    "commit" : "b36a45dcd9d691739ef625068efff2a06e5f85c0",
+    "commit" : "32b418fafa8aee3bc6db6e9720db05519a840784",
     "base" : "df36dfd11a71e9d6f2f9ff0840cae3b52639e029",
-    "diff_fingerprint" : "sha256:30a11a10cb47abc7dff691ddacab518d12107af270fd2f3c79646e2e8ded6a28",
-    "recorded_at" : "2026-12-11T05:18:13.858588Z"
+    "diff_fingerprint" : "sha256:91684401bbc0e7bd80a4c6bc4f4d5ae920d005f1862ab1ba74df7c805874faa4",
+    "recorded_at" : "2026-12-11T05:21:30.172374Z"
   }
 }

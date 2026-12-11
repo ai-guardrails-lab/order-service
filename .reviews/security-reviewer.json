@@ -1,27 +1,14 @@
 {
   "reviewer" : "security-reviewer",
   "status" : "completed",
-  "summary" : "order-service feat/discounted-total (origin/main...b36a45d), round 1. I traced GET /total from the query parameters to TotalRequest, PriceController and PriceService.total. The endpoint is a stateless calculation, with the same unauthenticated, read-only model as the existing GET /subtotal. It has no persistence, no outbound call, no deserialization beyond Spring's binding of three numeric query parameters, no logging of input, and no change to actuator or configuration. Every parameter is required and bounded by bean validation: unitPriceCents 0 to 1e8, quantity 0 to 1e4, discountPercent 0 to 100. The largest intermediate value is subtotal times percent, at most 1e14, far inside long range, and multiplyExact still guards it. A non-numeric value, an out-of-range int or a missing parameter returns 400 with RFC 9457 problem details and no stack trace, as /subtotal does. The service repeats the range check for callers that bypass the controller. Integer division of a non-negative product rounds the discount down, as documented. The negative tests cover a missing, negative, too-large or non-numeric discount, a negative price, a quantity above its bound, and the upper bounds. In a fresh offline clone, PriceControllerTest (18) and PriceServiceTest (9) pass with 0 failures. The only point is a LOW-confidence design hypothesis: the client chooses its own discount.",
-  "findings" : [ {
-    "policy_id" : "SEC-010",
-    "severity" : "LOW",
-    "confidence" : "LOW",
-    "file" : "src/main/java/com/acme/orderservice/api/TotalRequest.java",
-    "line" : 14,
-    "category" : "CLIENT_CONTROLLED_PRICE",
-    "description" : "Input: GET /total?unitPriceCents=10000&quantity=5&discountPercent=100. State: the discount is taken from the request as given. No server-side entitlement (a coupon, customer tier or promotion) decides it, and the endpoint is unauthenticated. Wrong outcome, if a later consumer such as checkout, an order service or a payment step used this endpoint's result, or the request's discountPercent, as the amount to charge: any caller could price their own order at 0. Nothing in this repository does that today. The endpoint only computes and returns a number, so I see no exploitable path in this change, and I report it only so the design stays a calculator.",
-    "recommendation" : "Document on the endpoint, or in its API docs, that /total is a quote calculator and not a source of truth for charges. When orders or payments are added, derive the discount on the server from an entitlement the caller cannot choose, and add a negative test that a client-supplied discount does not change the charged amount.",
-    "verification" : {
-      "type" : "manual",
-      "status" : "not-applicable"
-    }
-  } ],
-  "unverified_areas" : [ "Whether any service outside this repository calls /total and trusts its result for charging: there is no such consumer in this repository", "I did not run the full ./mvnw verify (the author reports it passes); I ran only PriceControllerTest and PriceServiceTest offline in a fresh clone", "Rate limiting and authentication at the deployment edge (gateway, ingress): outside this repository, and unchanged from /subtotal" ],
+  "summary" : "Round 2 of order-service feat/discounted-total, at 32b418f in a fresh clone. My round-1 LOW (SEC-010, client-chosen discount) is addressed as recommended. The Javadoc on PriceService.total and TotalRequest now calls /total a quote calculator whose discount the caller chooses, says nothing may charge a customer from it, and says the discount must come from data the caller cannot choose once orders or payments exist. The production change is small. PriceService.MAX_DISCOUNT_PERCENT = 100 now bounds both the bean validation on TotalRequest and the service's own range check, so the two cannot drift apart. Behaviour is unchanged: the same 0 to 100 bound, the same rounding, and the same 400 problem-details responses. The rest is tests (an overflow test among them) and the recorded round-1 reviews under .reviews/. The new api-to-service import passes ArchitectureTest. Offline in the fresh clone, PriceControllerTest (20), PriceServiceTest (12) and ArchitectureTest (8) pass with 0 failures. No new security issue: the endpoint stays an unauthenticated, stateless, bounded calculation with no sink.",
+  "findings" : [ ],
+  "unverified_areas" : [ "I did not run the full ./mvnw verify (the author reports it passes); I ran PriceControllerTest, PriceServiceTest and ArchitectureTest offline in a fresh clone", "Whether any consumer outside this repository uses /total for charging: none in this repository, and the Javadoc now forbids it", "Authentication and rate limiting at the deployment edge: outside this repository, and unchanged from /subtotal", "The recorded .reviews/*.json files: I checked only that they are review records, not their bindings" ],
   "decision" : "APPROVED",
   "binding" : {
-    "commit" : "b36a45dcd9d691739ef625068efff2a06e5f85c0",
+    "commit" : "32b418fafa8aee3bc6db6e9720db05519a840784",
     "base" : "df36dfd11a71e9d6f2f9ff0840cae3b52639e029",
-    "diff_fingerprint" : "sha256:30a11a10cb47abc7dff691ddacab518d12107af270fd2f3c79646e2e8ded6a28",
-    "recorded_at" : "2026-12-11T05:18:13.206115Z"
+    "diff_fingerprint" : "sha256:91684401bbc0e7bd80a4c6bc4f4d5ae920d005f1862ab1ba74df7c805874faa4",
+    "recorded_at" : "2026-12-11T05:21:29.537490Z"
   }
 }
