@@ -97,7 +97,7 @@ back, mirror it: PUT the previous required checks first, then merge the revert (
 checks), then bring open pull requests up to date. In the other order the revert can never report
 the gate it removes, and the ruleset allows no bypass.
 
-- `main-required-checks.json`: every change goes through a pull request; the Engineering Guardrails Gate must pass on an up-to-date branch; no force push or deletion. Pull requests merge through a merge queue (squash), which runs the gate again on each queued commit; its check timeout, 75 minutes, is above the longest job limit (60). Nobody can bypass it, admins included.
+- `main-required-checks.json`: every change goes through a pull request; the Engineering Guardrails Gate must pass on an up-to-date branch; no force push or deletion. Pull requests merge through a merge queue (squash), which runs the gate again on each queued commit; its check timeout, 75 minutes, leaves margin over the longest run the gate waits for there (about 40 minutes: the 30-minute Quality and CodeQL jobs, then the report and the gate; the review jobs do not run in the queue). Nobody can bypass it, admins included.
 - `main-code-owner-review.json`: one code-owner approval, dismissed when new commits are pushed. Repository admins may bypass it, through a pull request only, because a sole maintainer cannot approve their own pull request. Remove the bypass once a second code owner exists.
 
 The required check name must match the gate job's name; `scripts/validate-configurations.py` (in the framework repository) checks it, and that the gate needs every other job.
