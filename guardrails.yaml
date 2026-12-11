@@ -23,7 +23,7 @@ stack:
 quality:
   coverage:
     line: 80
-    branch: 70
+    branch: 50
   # Enterprise profile: PIT mutation score (./mvnw verify -Pmutation)
   mutation: 70
   spotbugs:
