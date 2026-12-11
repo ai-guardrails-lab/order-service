@@ -1,40 +1,53 @@
 {
   "reviewer" : "test-reviewer",
   "status" : "completed",
-  "summary" : "Round 3 of order-service settings/merge-queue (origin/main...a959336). I parsed every ruleset file in a fresh clone (os3-copy3). main-required-checks.json is byte-identical to origin/main: deletion, non_fast_forward, pull_request, required_status_checks, and bypass_actors []. The new main-merge-queue.json holds only the merge_queue rule (SQUASH, ALLGREEN, timeout 75) and gives the RepositoryRole actor_id 5 (admin) a bypass in pull_request mode. main-code-owner-review.json keeps its admin pull-request bypass and count 1. Is the gate still unbypassable? Yes, as I understand GitHub's ruleset layering. When several rulesets target a branch, their rules are combined, and a bypass actor is exempt only from the rules of the ruleset that lists it. An admin who bypasses 'main: merge queue' (and 'main: code-owner review') is still bound by the required_status_checks rule in 'main: required CI checks', which has no bypass actors. So the Engineering Guardrails Gate must still pass on an up-to-date branch, and pull requests, deletion and force-push protection still hold. This rests on GitHub's documented behaviour, not on a live test (see unverified areas). The 'Changes must be made through the merge queue' refusal you saw also shows that rules are enforced per ruleset. docs/policy.md is accurate. The new bullet's 40-minute breakdown matches the workflows pinned at 49a3733. 'The gate in main-required-checks.json still has to pass' matches the layering. Changing 'the two rulesets' to 'the rulesets' keeps the POST loop correct for three files. One trade-off is not stated in the docs, though nothing in them says otherwise: an admin merge that bypasses the queue skips the merge_group re-test on top of main and relies only on the strict up-to-date gate. That remains a sound guarantee for a single maintainer. Nothing in this repository reads the ruleset files. The invariant this design depends on (the ruleset with required_status_checks has no bypass actors and is separate from the bypassable queue ruleset) is not checked by any test, and the generated review-orchestration.md still gives the old advice.",
+  "summary" : "Round 1 of order-service chore/relax-branch-coverage (origin/main...399b83f), in a fresh clone (sc3-copy). The change lowers coverage.branch.minimum in pom.xml from 0.70 to 0.50, and quality.coverage.branch in guardrails.yaml from 70 to 50. 399b83f only records the dependency reviewer's CHANGES_REQUIRED. The repository's own policy forbids this: docs/policy.md line 70 says 'Coverage minimums live in pom.xml and may only rise'. The comment beside the property in pom.xml says 'never lower it to make a build pass'. docs/policy.md line 73 says 'Agents must not change the definition of success to achieve success'. docs/guardrails.md and docs/adoption.md repeat the rule. The change also has no test reason. I ran ./mvnw -o -B verify on the branch with -Dcoverage.branch.minimum=0.70, the floor being lowered: 367 tests, 0 failures, 22 skipped, 'All coverage checks have been met', BUILD SUCCESS. The JaCoCo report shows 4 of 4 branches covered (100%) and 83.3% line coverage. Nothing in today's code needs a 50% floor. Lowering it only lets future changes merge with up to half their branches untested. No test caught the lowering: GuardrailsRegistryTest checks only that pom.xml and guardrails.yaml agree, so changing both together passes. The only defence was the review route.",
   "findings" : [ {
     "policy_id" : "OTHER",
-    "severity" : "LOW",
+    "severity" : "HIGH",
     "confidence" : "HIGH",
-    "file" : "docs/review-orchestration.md",
-    "line" : 240,
-    "category" : "STALE_DOCUMENTATION",
-    "description" : "The generated docs/review-orchestration.md still says 'Add a merge_queue rule to the ruleset, keep \"Engineering Guardrails Gate\" as the required check, and set check_response_timeout_minutes above the CI's longest run (the Java jobs allow up to 60 minutes)'. Following that advice reproduces the lock-out this round fixes: with merge_queue inside the no-bypass required-checks ruleset, a sole maintainer cannot merge a code-owned pull request (gh pr merge --admin is refused, and the queue waits for an approval the author cannot give). The 60 is also the framework's own CI limit, not this project's. Now docs/policy.md and review-orchestration.md disagree.",
-    "recommendation" : "Framework follow-up, since the file is generated: describe the separate 'merge queue' ruleset with an admin pull_request bypass, beside the no-bypass required-checks ruleset, and give the timeout reason as the longest merge_group run. Regenerate it into order-service with the next pin upgrade.",
+    "file" : "pom.xml",
+    "line" : 31,
+    "category" : "QUALITY_GATE_WEAKENED",
+    "description" : "The branch coverage floor drops from 0.70 to 0.50, against docs/policy.md ('Coverage minimums live in pom.xml and may only rise'; 'Agents must not change the definition of success to achieve success') and the pom.xml comment ('never lower it to make a build pass'). There is no need for it: verify at the current 0.70 floor passes, with 4/4 branches (100%) covered. After this merges, a change that adds branches and covers only half of them passes the JaCoCo gate, where today it is refused. That is a real loss of test strength with nothing gained.",
+    "recommendation" : "Drop the change: keep coverage.branch.minimum at 0.70 and quality.coverage.branch at 70. If a future change cannot reach 70%, add the missing branch tests or exclude the generated code explicitly. A real need to lower a floor goes through a human decision recorded in the policy, not a build-config change.",
     "verification" : {
-      "type" : "manual",
+      "type" : "static-rule",
+      "status" : "required"
+    }
+  }, {
+    "policy_id" : "OTHER",
+    "severity" : "MEDIUM",
+    "confidence" : "HIGH",
+    "file" : "guardrails.yaml",
+    "line" : 26,
+    "category" : "MISSING_RATCHET_CHECK",
+    "description" : "No test or rule enforces the 'may only rise' rule. GuardrailsRegistryTest fails only when pom.xml and guardrails.yaml disagree, so lowering both in one commit, as this change does (and as its commit message says it did 'so the build's registry check still passes'), keeps the build green. I ran the full verify on this branch: green. The same gap applies to coverage.line.minimum and to the mutation threshold, whose comment also says 'never lower it'.",
+    "recommendation" : "Add a check that compares the floors with the base commit (in the platform's Risk tier or Quality job, or a framework validator that reads the base pom.xml/guardrails.yaml from origin/BASE) and fails when quality.coverage.line, quality.coverage.branch or quality.mutation decreases. Short of that, keep the critical route and the human code-owner approval as the only gate. That is the framework's call; record it as a framework follow-up if it is not done here.",
+    "verification" : {
+      "type" : "static-rule",
       "status" : "required"
     }
   }, {
     "policy_id" : "OTHER",
     "severity" : "LOW",
-    "confidence" : "MEDIUM",
-    "file" : ".github/rulesets/main-merge-queue.json",
-    "line" : 13,
-    "category" : "UNVALIDATED_CONFIGURATION",
-    "description" : "This design is safe only if the required_status_checks rule stays in a ruleset with no bypass actors, apart from any ruleset that admins may bypass. No test or rule checks the ruleset JSON. Suppose a later edit moves required_status_checks into main-merge-queue.json, or adds the admin bypass to main-required-checks.json, perhaps while chasing the same lock-out. The build stays green, yet admins could merge with the gate red. The JSON records the live state, so the live setting cannot be tested, but the recorded intent can.",
-    "recommendation" : "Follow-up (framework, generated into projects; extends the accepted round-1 follow-up on merge_queue). Add a check that every ruleset holding required_status_checks has empty bypass_actors and requires 'Engineering Guardrails Gate'. Also check that any ruleset with a merge_queue rule holds no required_status_checks or deletion/non_fast_forward rules, and that check_response_timeout_minutes exceeds the merge_group run. Separately, verify once live: as admin, try gh pr merge --admin on a pull request whose gate is red or pending, and expect a refusal.",
+    "confidence" : "HIGH",
+    "file" : "docs/guardrails.md",
+    "line" : 51,
+    "category" : "DOCUMENTATION_DRIFT",
+    "description" : "docs/guardrails.md still says 'Minimum 80% line, 70% branch ... may only rise'. If this change merged, the documented gate would say 70% while the enforced gate was 50%. This goes away if the change is dropped, as recommended.",
+    "recommendation" : "Drop the change. If a lower floor is ever approved, change the docs in the same pull request.",
     "verification" : {
-      "type" : "static-rule",
+      "type" : "manual",
       "status" : "required"
     }
   } ],
-  "unverified_areas" : [ "The GitHub behaviour this design depends on (a bypass exempts an actor only from the rulesets that list it, so the no-bypass required_status_checks still applies to an admin merge that bypasses the queue) comes from GitHub's documented ruleset layering. I did not test it live, since I contacted no outside hosts. A direct check: an admin gh pr merge --admin on a pull request whose gate is red should be refused.", "I did not compare the three JSON files with the live rulesets; the coordinator reports they match.", "I did not check that RepositoryRole actor_id 5 is the admin role in this repository, beyond its use in the existing code-owner ruleset.", "I did not observe how GitHub handles an admin bypass of the queue alongside strict up-to-date checks (whether the branch must be up to date with main when merged outside the queue).", "The follow-up accepted in round 1 (no check of the merge_queue rule or its timeout) is still open and is extended by the second finding." ],
-  "decision" : "APPROVED",
+  "unverified_areas" : [ "I ran verify only on this branch's code with the floor overridden to 0.70 on the command line (-Dcoverage.branch.minimum). I did not run the enterprise mutation profile (-Pmutation).", "The 22 skipped tests I took to be the usual framework-only and environment-gated tests. I did not inspect each one.", "I did not judge whether the platform's Risk policy route (critical tier, code-owner approval) would in fact block this change in CI.", "I did not review the dependency reviewer's record beyond its decision and findings." ],
+  "decision" : "CHANGES_REQUIRED",
   "binding" : {
-    "commit" : "a9593365fdba1e905320140a91a769f48f12e15b",
-    "base" : "e45ee86f422e19c064c39df65c79ef0ae74fa5e9",
-    "diff_fingerprint" : "sha256:dc23a7c91b747c9584ed686d5379efd5a348aa1941f1827449303c886cd31135",
-    "recorded_at" : "2026-12-11T04:04:37.643538Z"
+    "commit" : "399b83f36639da37324eaa3bacc48b0e6605b20c",
+    "base" : "df36dfd11a71e9d6f2f9ff0840cae3b52639e029",
+    "diff_fingerprint" : "sha256:ccbf885a1553c26c38f0232398f9ade227ec1171cbd4ec3207af0c48ecca4d0f",
+    "recorded_at" : "2026-12-11T05:23:07.377246Z"
   }
 }
