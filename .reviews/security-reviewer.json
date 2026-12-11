@@ -1,27 +1,27 @@
 {
   "reviewer" : "security-reviewer",
   "status" : "completed",
-  "summary" : "order-service settings/merge-queue (origin/main...a959336). The gate stays unbypassable for admins. GitHub layers every active ruleset that targets a branch, and a bypass applies only to the ruleset that lists it. The admin bypass in main-merge-queue.json therefore lifts only the merge_queue rule. main-required-checks.json, which has no bypass actors and is unchanged, still requires a pull request and the Engineering Guardrails Gate. It requires that gate from integration 15368 (GitHub Actions), so another app cannot satisfy it, on an up-to-date branch (strict). It also still forbids force pushes and deletion. bypass_mode pull_request also means the new bypass grants no direct push. The author's live observation fits this layering: `gh pr merge --admin` was refused while the queue rule sat in the no-bypass ruleset. Compared with main, the change adds a queue for everyone who is not an admin, which is stricter, and leaves admins as before. Admins could already merge a pull request without code-owner approval, through the code-owner ruleset's pull-request bypass, once the gate was green. Compared with the previous live state, where the queue had no bypass, an admin can now merge a pull request outside the queue. That pull request is merged with the gate green on its head, which is up to date with main, so it skips only the queue's second gate run on the merge_group commit. The queue's grouping protection does not apply to that merge. The diff's other two files are docs/policy.md and the recorded test review (.reviews/test-reviewer.json, code-owned). The docs are accurate in substance, with one imprecise phrase, reported as LOW. No secrets, workflow code or permissions change.",
+  "summary" : "order-service feat/discounted-total (origin/main...b36a45d), round 1. I traced GET /total from the query parameters to TotalRequest, PriceController and PriceService.total. The endpoint is a stateless calculation, with the same unauthenticated, read-only model as the existing GET /subtotal. It has no persistence, no outbound call, no deserialization beyond Spring's binding of three numeric query parameters, no logging of input, and no change to actuator or configuration. Every parameter is required and bounded by bean validation: unitPriceCents 0 to 1e8, quantity 0 to 1e4, discountPercent 0 to 100. The largest intermediate value is subtotal times percent, at most 1e14, far inside long range, and multiplyExact still guards it. A non-numeric value, an out-of-range int or a missing parameter returns 400 with RFC 9457 problem details and no stack trace, as /subtotal does. The service repeats the range check for callers that bypass the controller. Integer division of a non-negative product rounds the discount down, as documented. The negative tests cover a missing, negative, too-large or non-numeric discount, a negative price, a quantity above its bound, and the upper bounds. In a fresh offline clone, PriceControllerTest (18) and PriceServiceTest (9) pass with 0 failures. The only point is a LOW-confidence design hypothesis: the client chooses its own discount.",
   "findings" : [ {
-    "policy_id" : "OTHER",
+    "policy_id" : "SEC-010",
     "severity" : "LOW",
-    "confidence" : "HIGH",
-    "file" : "docs/policy.md",
-    "line" : 101,
-    "category" : "DOCUMENTATION_ACCURACY",
-    "description" : "The main-merge-queue.json bullet says 'Admins may bypass the queue, and only the queue'. A reader can take that to mean an admin's merge outside the queue still needs code-owner approval. It does not. The same admin role also bypasses main-code-owner-review.json, as the next bullet says, so `gh pr merge --admin` skips both the queue and the code-owner approval, and only the gate still holds. Read alone, the bullet overstates what a queue bypass still enforces.",
-    "recommendation" : "Reword it, for example: 'This ruleset's bypass lifts only the queue. Together with the code-owner bypass, an admin can merge a pull request directly once the gate in main-required-checks.json passes on an up-to-date branch; GitHub records each bypass.' Also remove the queue bypass once a second code owner exists, as the next bullet already says for the review bypass.",
+    "confidence" : "LOW",
+    "file" : "src/main/java/com/acme/orderservice/api/TotalRequest.java",
+    "line" : 14,
+    "category" : "CLIENT_CONTROLLED_PRICE",
+    "description" : "Input: GET /total?unitPriceCents=10000&quantity=5&discountPercent=100. State: the discount is taken from the request as given. No server-side entitlement (a coupon, customer tier or promotion) decides it, and the endpoint is unauthenticated. Wrong outcome, if a later consumer such as checkout, an order service or a payment step used this endpoint's result, or the request's discountPercent, as the amount to charge: any caller could price their own order at 0. Nothing in this repository does that today. The endpoint only computes and returns a number, so I see no exploitable path in this change, and I report it only so the design stays a calculator.",
+    "recommendation" : "Document on the endpoint, or in its API docs, that /total is a quote calculator and not a source of truth for charges. When orders or payments are added, derive the discount on the server from an entitlement the caller cannot choose, and add a negative test that a client-supplied discount does not change the charged amount.",
     "verification" : {
       "type" : "manual",
-      "status" : "required"
+      "status" : "not-applicable"
     }
   } ],
-  "unverified_areas" : [ "Per-ruleset bypass semantics are from GitHub's documented ruleset layering and the author's observation (`gh pr merge --admin` refused while the queue rule sat in the no-bypass ruleset). I did not exercise them on GitHub, since I contacted no outside hosts.", "The live rulesets match these JSON files: I relied on the author's statement and could not verify it", "Whether GitHub's ruleset insights record every merge_queue bypass as the docs say", "Whether more than one person holds the admin role (who can use the bypass)", "The recorded .reviews/test-reviewer.json: I checked only that it changes nothing but the test review's own record" ],
+  "unverified_areas" : [ "Whether any service outside this repository calls /total and trusts its result for charging: there is no such consumer in this repository", "I did not run the full ./mvnw verify (the author reports it passes); I ran only PriceControllerTest and PriceServiceTest offline in a fresh clone", "Rate limiting and authentication at the deployment edge (gateway, ingress): outside this repository, and unchanged from /subtotal" ],
   "decision" : "APPROVED",
   "binding" : {
-    "commit" : "a9593365fdba1e905320140a91a769f48f12e15b",
-    "base" : "e45ee86f422e19c064c39df65c79ef0ae74fa5e9",
-    "diff_fingerprint" : "sha256:dc23a7c91b747c9584ed686d5379efd5a348aa1941f1827449303c886cd31135",
-    "recorded_at" : "2026-12-11T04:04:38.275345Z"
+    "commit" : "b36a45dcd9d691739ef625068efff2a06e5f85c0",
+    "base" : "df36dfd11a71e9d6f2f9ff0840cae3b52639e029",
+    "diff_fingerprint" : "sha256:30a11a10cb47abc7dff691ddacab518d12107af270fd2f3c79646e2e8ded6a28",
+    "recorded_at" : "2026-12-11T05:18:13.206115Z"
   }
 }

@@ -1,40 +1,66 @@
 {
   "reviewer" : "test-reviewer",
   "status" : "completed",
-  "summary" : "Round 3 of order-service settings/merge-queue (origin/main...a959336). I parsed every ruleset file in a fresh clone (os3-copy3). main-required-checks.json is byte-identical to origin/main: deletion, non_fast_forward, pull_request, required_status_checks, and bypass_actors []. The new main-merge-queue.json holds only the merge_queue rule (SQUASH, ALLGREEN, timeout 75) and gives the RepositoryRole actor_id 5 (admin) a bypass in pull_request mode. main-code-owner-review.json keeps its admin pull-request bypass and count 1. Is the gate still unbypassable? Yes, as I understand GitHub's ruleset layering. When several rulesets target a branch, their rules are combined, and a bypass actor is exempt only from the rules of the ruleset that lists it. An admin who bypasses 'main: merge queue' (and 'main: code-owner review') is still bound by the required_status_checks rule in 'main: required CI checks', which has no bypass actors. So the Engineering Guardrails Gate must still pass on an up-to-date branch, and pull requests, deletion and force-push protection still hold. This rests on GitHub's documented behaviour, not on a live test (see unverified areas). The 'Changes must be made through the merge queue' refusal you saw also shows that rules are enforced per ruleset. docs/policy.md is accurate. The new bullet's 40-minute breakdown matches the workflows pinned at 49a3733. 'The gate in main-required-checks.json still has to pass' matches the layering. Changing 'the two rulesets' to 'the rulesets' keeps the POST loop correct for three files. One trade-off is not stated in the docs, though nothing in them says otherwise: an admin merge that bypasses the queue skips the merge_group re-test on top of main and relies only on the strict up-to-date gate. That remains a sound guarantee for a single maintainer. Nothing in this repository reads the ruleset files. The invariant this design depends on (the ruleset with required_status_checks has no bypass actors and is separate from the bypassable queue ruleset) is not checked by any test, and the generated review-orchestration.md still gives the old advice.",
+  "summary" : "Round 1 of order-service feat/discounted-total (origin/main...b36a45d): GET /total, TotalRequest, and PriceService.total, which rounds the discount down to the cent. I ran 10 mutants in a fresh clone (sc2-copy) against PriceServiceTest and PriceControllerTest (./mvnw -o); the baseline passes. Three mutants fail the tests: removing @NotNull or @Max(100) on discountPercent, and removing the service's > 100 check. Seven survive. Four change the arithmetic: round half up (Math.round), round half to even (Math.rint), double arithmetic, and plain * instead of Math.multiplyExact. Three weaken validation: @Positive instead of @PositiveOrZero on discountPercent, @Positive on unitPriceCents, and no @Max on unitPriceCents for /total. The rounding guarantee the change documents ('rounded down to the cent, so the customer is never charged less') is pinned by one case, 333 at 10% = 33.3 cents, whose fraction is below one half, so any rounding to nearest also gives 300. No existing test was changed or weakened; the diff only adds tests. Assertions are exact values and problem-detail status and content type, which is good, and the invalid-input cases cover missing, negative, too large, non-numeric and the shared quantity bound.",
   "findings" : [ {
+    "policy_id" : "OTHER",
+    "severity" : "MEDIUM",
+    "confidence" : "HIGH",
+    "file" : "src/test/java/com/acme/orderservice/service/PriceServiceTest.java",
+    "line" : 46,
+    "category" : "SURVIVING_MUTANT_MONEY_ROUNDING",
+    "description" : "Mutants that change discount rounding pass every test: Math.round(subtotal * pct / 100.0) (half up), Math.rint (half to even), and (long)(subtotal * (pct / 100.0)) (double arithmetic). The only rounding case is total(333, 1, 10), a 33.3-cent discount, which every one of these turns into 300. Inputs they get wrong: total(335, 1, 10), where the exact discount is 33.5 and the correct total is 302, but half up gives 301; and total(100, 1, 29), where 100 * 0.29 is 28.999999999999996 in double, so the double mutant discounts 28 cents and charges 72 instead of 71. A later 'simplification' to Math.round or double arithmetic would therefore charge customers a cent less (or more) and still pass the build, breaking the documented guarantee.",
+    "recommendation" : "Add rounding cases with a fraction of exactly one half and above one half, e.g. total(335, 1, 10) == 302 and total(339, 1, 10) == 306 (discount 33.9 rounds down to 33). Add a percent that double arithmetic gets wrong, e.g. total(100, 1, 29) == 71. Better still, add a property test over a grid of prices, quantities and every percent 0-100, asserting total == subtotal - floor(subtotal * pct / 100) computed with BigInteger or BigDecimal RoundingMode.DOWN, and 0 <= total <= subtotal.",
+    "verification" : {
+      "type" : "unit-test",
+      "status" : "required"
+    }
+  }, {
     "policy_id" : "OTHER",
     "severity" : "LOW",
     "confidence" : "HIGH",
-    "file" : "docs/review-orchestration.md",
-    "line" : 240,
-    "category" : "STALE_DOCUMENTATION",
-    "description" : "The generated docs/review-orchestration.md still says 'Add a merge_queue rule to the ruleset, keep \"Engineering Guardrails Gate\" as the required check, and set check_response_timeout_minutes above the CI's longest run (the Java jobs allow up to 60 minutes)'. Following that advice reproduces the lock-out this round fixes: with merge_queue inside the no-bypass required-checks ruleset, a sole maintainer cannot merge a code-owned pull request (gh pr merge --admin is refused, and the queue waits for an approval the author cannot give). The 60 is also the framework's own CI limit, not this project's. Now docs/policy.md and review-orchestration.md disagree.",
-    "recommendation" : "Framework follow-up, since the file is generated: describe the separate 'merge queue' ruleset with an admin pull_request bypass, beside the no-bypass required-checks ruleset, and give the timeout reason as the longest merge_group run. Regenerate it into order-service with the next pin upgrade.",
+    "file" : "src/test/java/com/acme/orderservice/api/PriceControllerTest.java",
+    "line" : 70,
+    "category" : "MISSING_BOUNDARY_CASE",
+    "description" : "The lower bounds that /total accepts are untested at the HTTP layer. Replacing @PositiveOrZero with @Positive on discountPercent or on unitPriceCents in TotalRequest passes every test (I ran both mutants). Under such a change, a request with discountPercent=0 (no discount, which is likely the most common call) or a free item (unitPriceCents=0) would get 400 instead of a total. totalAcceptsUpperBounds only covers the upper edge, and the service test for discount 0 does not reach the bean validation.",
+    "recommendation" : "Add a controller test for the lower bounds, e.g. /total?unitPriceCents=0&quantity=0&discountPercent=0 returning \"0\", and /total?unitPriceCents=200&quantity=3&discountPercent=0 returning \"600\".",
     "verification" : {
-      "type" : "manual",
+      "type" : "unit-test",
+      "status" : "required"
+    }
+  }, {
+    "policy_id" : "OTHER",
+    "severity" : "LOW",
+    "confidence" : "HIGH",
+    "file" : "src/test/java/com/acme/orderservice/api/PriceControllerTest.java",
+    "line" : 82,
+    "category" : "MISSING_BOUNDARY_CASE",
+    "description" : "Removing @Max(SubtotalRequest.MAX_UNIT_PRICE_CENTS) from TotalRequest.unitPriceCents passes every test (I ran it). The invalid-input list tests quantity=10001 but has no unitPriceCents above 100000000. Without that bound, /total accepts prices /subtotal refuses. The TotalRequest Javadoc says the two endpoints share the same bounds, but no test checks it.",
+    "recommendation" : "Add \"unitPriceCents=100000001&quantity=3&discountPercent=10\" to totalRejectsInvalidInputWithProblemDetail.",
+    "verification" : {
+      "type" : "unit-test",
       "status" : "required"
     }
   }, {
     "policy_id" : "OTHER",
     "severity" : "LOW",
     "confidence" : "MEDIUM",
-    "file" : ".github/rulesets/main-merge-queue.json",
-    "line" : 13,
-    "category" : "UNVALIDATED_CONFIGURATION",
-    "description" : "This design is safe only if the required_status_checks rule stays in a ruleset with no bypass actors, apart from any ruleset that admins may bypass. No test or rule checks the ruleset JSON. Suppose a later edit moves required_status_checks into main-merge-queue.json, or adds the admin bypass to main-required-checks.json, perhaps while chasing the same lock-out. The build stays green, yet admins could merge with the gate red. The JSON records the live state, so the live setting cannot be tested, but the recorded intent can.",
-    "recommendation" : "Follow-up (framework, generated into projects; extends the accepted round-1 follow-up on merge_queue). Add a check that every ruleset holding required_status_checks has empty bypass_actors and requires 'Engineering Guardrails Gate'. Also check that any ruleset with a merge_queue rule holds no required_status_checks or deletion/non_fast_forward rules, and that check_response_timeout_minutes exceeds the merge_group run. Separately, verify once live: as admin, try gh pr merge --admin on a pull request whose gate is red or pending, and expect a refusal.",
+    "file" : "src/main/java/com/acme/orderservice/service/PriceService.java",
+    "line" : 24,
+    "category" : "UNTESTED_OVERFLOW_GUARD",
+    "description" : "Replacing Math.multiplyExact(subtotal, discountPercent) with subtotal * discountPercent passes every test. Through the API this cannot happen (the bounds cap subtotal * 100 at 1e14), but PriceService.total is a public method with no upper bounds of its own. For example, total(Long.MAX_VALUE / 50, 1, 100) is caught by multiplyExact as an ArithmeticException, but with plain * it silently overflows and returns a wrong total. The overflow test in the diff (total(Long.MAX_VALUE, 2, 10)) only reaches subtotal's existing guard.",
+    "recommendation" : "Add assertThrows(ArithmeticException.class, () -> service.total(Long.MAX_VALUE / 50, 1, 100)), or document and test that callers must stay within the API bounds.",
     "verification" : {
-      "type" : "static-rule",
+      "type" : "unit-test",
       "status" : "required"
     }
   } ],
-  "unverified_areas" : [ "The GitHub behaviour this design depends on (a bypass exempts an actor only from the rulesets that list it, so the no-bypass required_status_checks still applies to an admin merge that bypasses the queue) comes from GitHub's documented ruleset layering. I did not test it live, since I contacted no outside hosts. A direct check: an admin gh pr merge --admin on a pull request whose gate is red should be refused.", "I did not compare the three JSON files with the live rulesets; the coordinator reports they match.", "I did not check that RepositoryRole actor_id 5 is the admin role in this repository, beyond its use in the existing code-owner ruleset.", "I did not observe how GitHub handles an admin bypass of the queue alongside strict up-to-date checks (whether the branch must be up to date with main when merged outside the queue).", "The follow-up accepted in round 1 (no check of the merge_queue rule or its timeout) is still open and is extended by the second finding." ],
-  "decision" : "APPROVED",
+  "unverified_areas" : [ "I did not run the full ./mvnw verify (coverage gates, mutation profile, other suites); the author reports it passes. I ran PriceServiceTest and PriceControllerTest offline with jacoco skipped.", "I did not check the OpenAPI or other public API documentation of /total, if any exists, against the behaviour.", "I did not check the exact problem-detail body for each invalid input (field name, message); the tests assert only status and content type.", "The specific wrong outputs for the surviving rounding mutants (301 for total(335, 1, 10) under half-up, 72 for total(100, 1, 29) under double arithmetic) come from arithmetic, not from running those inputs." ],
+  "decision" : "CHANGES_REQUIRED",
   "binding" : {
-    "commit" : "a9593365fdba1e905320140a91a769f48f12e15b",
-    "base" : "e45ee86f422e19c064c39df65c79ef0ae74fa5e9",
-    "diff_fingerprint" : "sha256:dc23a7c91b747c9584ed686d5379efd5a348aa1941f1827449303c886cd31135",
-    "recorded_at" : "2026-12-11T04:04:37.643538Z"
+    "commit" : "b36a45dcd9d691739ef625068efff2a06e5f85c0",
+    "base" : "df36dfd11a71e9d6f2f9ff0840cae3b52639e029",
+    "diff_fingerprint" : "sha256:30a11a10cb47abc7dff691ddacab518d12107af270fd2f3c79646e2e8ded6a28",
+    "recorded_at" : "2026-12-11T05:18:13.858588Z"
   }
 }
