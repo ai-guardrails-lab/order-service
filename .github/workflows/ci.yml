@@ -28,13 +28,13 @@ concurrency:
 jobs:
   quality:
     name: Quality
-    uses: udayabaski/ai-engineering-guardrails/.github/workflows/quality.yml@b7636315825b61ea8221fd8e3e68f020873bce8d
+    uses: udayabaski/ai-engineering-guardrails/.github/workflows/quality.yml@7b9a46cdf201c7eabf3cb7afc08557dde7e782f7
     with:
       project-path: .
       java-version: '21'
   security:
     name: Security
-    uses: udayabaski/ai-engineering-guardrails/.github/workflows/security.yml@b7636315825b61ea8221fd8e3e68f020873bce8d
+    uses: udayabaski/ai-engineering-guardrails/.github/workflows/security.yml@7b9a46cdf201c7eabf3cb7afc08557dde7e782f7
     permissions:
       contents: read
       security-events: write
@@ -44,7 +44,7 @@ jobs:
       java-version: '21'
   codeql:
     name: CodeQL
-    uses: udayabaski/ai-engineering-guardrails/.github/workflows/codeql.yml@b7636315825b61ea8221fd8e3e68f020873bce8d
+    uses: udayabaski/ai-engineering-guardrails/.github/workflows/codeql.yml@7b9a46cdf201c7eabf3cb7afc08557dde7e782f7
     permissions:
       contents: read
       security-events: write
@@ -54,7 +54,7 @@ jobs:
       java-version: '21'
   review:
     name: Review
-    uses: udayabaski/ai-engineering-guardrails/.github/workflows/review.yml@b7636315825b61ea8221fd8e3e68f020873bce8d
+    uses: udayabaski/ai-engineering-guardrails/.github/workflows/review.yml@7b9a46cdf201c7eabf3cb7afc08557dde7e782f7
     permissions:
       contents: read
       # read: approval comments; write: only the Risk tier job, which labels and comments.
@@ -68,7 +68,7 @@ jobs:
     # Explains; the gate decides. The script comes from the pinned commit.
     if: always()
     needs: [quality, security, codeql, review]
-    uses: udayabaski/ai-engineering-guardrails/.github/workflows/report.yml@b7636315825b61ea8221fd8e3e68f020873bce8d
+    uses: udayabaski/ai-engineering-guardrails/.github/workflows/report.yml@7b9a46cdf201c7eabf3cb7afc08557dde7e782f7
     with:
       results: ${{ toJSON(needs) }}
   gate:
